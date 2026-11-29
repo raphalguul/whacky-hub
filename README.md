@@ -61,6 +61,14 @@ Game paths and Cloudflare credentials stay in `%APPDATA%\Whacky Hub`, not in the
 
 WhackyHub checks GitHub Releases on startup. You can install an update, skip that exact version until a newer one appears, or wait until next launch. You can also check manually under **Settings → Updates**.
 
+## Credits
+
+Thanks go to Abyss, Dib, Duke, Kimbo, Lazytown, Lox and many more who have helped me test this software in real-life scenarios. If you want to play WhackySuite games and maybe even want a sneek peek at new versions, join us on the [SJB discord](https://discord.com/channels/@me/1441607512024420556/1530236730920407070).
+
+## AI Disclaimer
+
+This project is largely based on clanker code. I am not an experienced programmer, just a guy who wanted this kind of software and got AI to make it. Apart from the code, there may also be some AI visuals included. These are intended as placeholders until I get around to draw something for real. If you object to the use of clanker assistance I suggest you do not download this software.
+
 ## License
 
 WhackyHub is free to use, modify, and share for non-commercial purposes.
