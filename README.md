@@ -59,4 +59,7 @@ Whacky Hub checks GitHub Releases on startup. You can install an update, skip th
 
 ## License
 
-MIT. See `LICENSE`.
+Whacky Hub is free to use, modify, and share for non-commercial purposes.
+Commercial use is not permitted: you may not sell it, include it in a paid
+product or service, or publish it (or a modified version) on a paid storefront
+such as Steam. See `LICENSE` for the full terms.
