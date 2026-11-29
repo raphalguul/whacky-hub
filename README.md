@@ -19,7 +19,7 @@ If the game has been released on github, I will link the repo here. You can pick
 ## Install
 
 1. Download `Whacky-Hub-Setup-<version>.exe` from the Releases page.
-2. Run the installer. By default it installs to `C:\Games\WhackySuite\Whacky Hub` (administrator permission is required); you can choose a different folder. It creates Desktop/Start Menu shortcuts.
+2. Run the installer and pick your install folder. Desktop/Start Menu shortcuts are automatically created.
 3. On first launch, open **Settings → Auto-Detect Installed Games** to find your installed WhackySuite games, then choose **Set Up Tunnel** and follow the assistant.
 
 The installer is not code-signed, so Windows SmartScreen may warn on first run.
