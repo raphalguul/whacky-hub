@@ -1,0 +1,11 @@
+{
+  "AccountId": "your-cloudflare-account-id",
+  "ApiToken": "your-cloudflare-api-token",
+  "D1DatabaseId": "00000000-0000-0000-0000-000000000000",
+  "Domain": "example.com",
+  "HubHostname": "example.com",
+  "TunnelName": "whacky-hub",
+  "TunnelUUID": "",
+  "TunnelHostname": "tunnel.example.com",
+  "CredentialsFile": ""
+}

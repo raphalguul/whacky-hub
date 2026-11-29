@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="icon" href="/favicon.ico">
+<title>Whacky Hub</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  body { font-family: -apple-system, system-ui, sans-serif; background: #0d0d0e; color: #eee; min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px; }
+  .hub { width: 100%; max-width: 420px; text-align: center; }
+  .logo { font-size: 3.5rem; margin-bottom: 0.5rem; }
+  h1 { font-size: 1.8rem; font-weight: 700; margin-bottom: 0.25rem; background: linear-gradient(90deg, #ff6b35, #7c3aed); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; }
+  .subtitle { color: #888; font-size: 1rem; margin-bottom: 2rem; }
+  .form-group { margin-bottom: 1rem; text-align: left; }
+  label { display: block; font-size: 0.85rem; color: #aaa; margin-bottom: 0.35rem; }
+  input { width: 100%; padding: 0.85rem 1rem; font-size: 1.1rem; border: 2px solid #2a2a2c; border-radius: 10px; background: #161617; color: #eee; outline: none; transition: border-color 0.2s; }
+  input:focus { border-color: #ff6b35; }
+  #roomInput { text-transform: uppercase; letter-spacing: 2px; }
+  input::placeholder { color: #555; }
+  .btn-row { display: flex; gap: 0.75rem; margin-top: 1.5rem; }
+  .btn { flex: 1; padding: 0.95rem; font-size: 1.05rem; font-weight: 600; border: none; border-radius: 10px; cursor: pointer; transition: transform 0.1s, opacity 0.2s; }
+  .btn:active { transform: scale(0.98); }
+  .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+  .btn-primary { background: linear-gradient(90deg, #ff6b35, #e85a2a); color: #fff; }
+  .btn-secondary { background: linear-gradient(90deg, #7c3aed, #6d28d9); color: #fff; }
+  .btn-mic { background: #1e1e20; color: #aaa; border: 2px solid #2a2a2c; }
+  .btn-mic.active { background: #2a2a2c; border-color: #22c55e; color: #22c55e; }
+  .btn-mic.error { border-color: #ef4444; color: #ef4444; }
+  .mic-visualizer { height: 40px; margin-top: 0.75rem; background: #161617; border-radius: 8px; overflow: hidden; position: relative; display: none; }
+  .mic-visualizer.active { display: block; }
+  .mic-bar { position: absolute; bottom: 0; width: 4px; background: linear-gradient(to top, #ff6b35, #7c3aed); border-radius: 2px; transition: height 0.05s; }
+  .error-toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%) translateY(100px); background: #ef4444; color: #fff; padding: 1rem 1.5rem; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,0.4); opacity: 0; transition: transform 0.3s, opacity 0.3s; z-index: 100; pointer-events: none; }
+  .error-toast.show { transform: translateX(-50%) translateY(0); opacity: 1; }
+  .footer { margin-top: 2.5rem; font-size: 0.75rem; color: #555; }
+  .footer a { color: #888; text-decoration: none; }
+  .footer a:hover { color: #aaa; }
+  .public-games { margin-top: 1.5rem; text-align: left; border-top: 1px solid #222; padding-top: 1.25rem; }
+  .public-games-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 0.4rem; }
+  .public-games-header h3 { font-size: 0.95rem; font-weight: 600; color: #ccc; }
+  .refresh-btn { background: #1e1e20; color: #aaa; border: 2px solid #2a2a2c; border-radius: 8px; padding: 0.35rem 0.7rem; font-size: 0.8rem; cursor: pointer; transition: border-color 0.2s, transform 0.1s; }
+  .refresh-btn:hover { border-color: #ff6b35; }
+  .refresh-btn:active { transform: scale(0.96); }
+  .public-games-list { display: flex; flex-direction: column; gap: 0.5rem; max-height: 220px; overflow-y: auto; }
+  .public-game-item { display: flex; align-items: center; justify-content: space-between; background: #161617; border: 2px solid #2a2a2c; border-radius: 10px; padding: 0.6rem 0.8rem; cursor: pointer; transition: border-color 0.2s; }
+  .public-game-item:hover { border-color: #ff6b35; }
+  .public-game-item:active { transform: scale(0.99); }
+  .public-game-info { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; }
+  .public-game-name { font-weight: 700; font-size: 1rem; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .public-game-meta { font-size: 0.78rem; color: #888; }
+  .public-game-code { font-size: 0.78rem; color: #888; font-family: monospace; letter-spacing: 2px; }
+  .public-game-badge { flex-shrink: 0; font-size: 0.7rem; font-weight: 600; padding: 0.2rem 0.5rem; border-radius: 6px; margin-left: 0.5rem; }
+  .public-game-badge.lobby { background: rgba(34,197,94,0.15); color: #22c55e; }
+  .public-game-badge.in-progress { background: rgba(234,179,8,0.15); color: #eab308; }
+  .public-games-list .hint { color: #555; font-size: 0.85rem; padding: 0.5rem 0; text-align: center; }
+</style>
+</head>
+<body>
+<div class="hub">
+  <div class="logo" aria-hidden="true">🎮</div>
+  <h1>Whacky Hub</h1>
+  <p class="subtitle">Enter a room code to join the active game</p>
+
+  <form id="joinForm" novalidate>
+    <div class="form-group">
+      <label for="roomInput">Room Code</label>
+      <input id="roomInput" type="text" maxlength="20" pattern="[A-Za-z0-9 ]{3,20}" placeholder="ABCD" required autocomplete="off" autocapitalize="characters">
+    </div>
+    <div class="form-group">
+      <label for="nameInput">Your Name</label>
+      <input id="nameInput" type="text" maxlength="16" placeholder="Player 1" required autocomplete="off">
+    </div>
+
+    <div class="btn-row">
+      <button type="submit" class="btn btn-primary" id="joinBtn">Connect</button>
+      <button type="button" class="btn btn-secondary" id="audienceBtn">Connect as Audience</button>
+    </div>
+
+    <button type="button" class="btn btn-mic" id="micBtn" style="width:100%;margin-top:0.75rem">🎤 Test Microphone</button>
+    <div class="mic-visualizer" id="micViz"></div>
+  </form>
+
+  <div class="public-games">
+    <div class="public-games-header">
+      <h3>Public Games</h3>
+      <button type="button" id="publicRefreshBtn" class="refresh-btn">↻ Refresh</button>
+    </div>
+    <div id="publicGamesList" class="public-games-list">
+      <p class="hint" id="publicGamesEmpty">No public games available</p>
+    </div>
+  </div>
+
+  <p class="footer">Powered by <a href="https://example.com">example.com</a> · <a href="https://github.com/raphalguul/whacky-hub">GitHub</a></p>
+</div>
+
+<div class="error-toast" id="toast"></div>
+
+<script>
+(function() {
+  const form = document.getElementById('joinForm');
+  const roomInput = document.getElementById('roomInput');
+  const nameInput = document.getElementById('nameInput');
+  const joinBtn = document.getElementById('joinBtn');
+  const audienceBtn = document.getElementById('audienceBtn');
+  const micBtn = document.getElementById('micBtn');
+  const micViz = document.getElementById('micViz');
+  const toast = document.getElementById('toast');
+
+  let micStream = null;
+  let micAnimationId = null;
+  let micBars = [];
+
+  const HUB_CHECK_RATE_LIMIT_MS = 0; // mirrors worker (0 = disabled)
+  let lastCheckTime = 0;
+
+  function showToast(msg) {
+    toast.textContent = msg;
+    toast.classList.add('show');
+    setTimeout(() => toast.classList.remove('show'), 3500);
+  }
+
+  function validate() {
+    const ok = roomInput.value.trim().length >= 3 && nameInput.value.trim().length >= 1;
+    joinBtn.disabled = !ok;
+    audienceBtn.disabled = !ok;
+  }
+
+  roomInput.addEventListener('input', validate);
+  nameInput.addEventListener('input', validate);
+  validate();
+
+  async function tryJoin(audience) {
+    const room = roomInput.value.trim().toUpperCase();
+    const name = nameInput.value.trim();
+    if (!room || !name) return;
+
+    // Client-side rate-limit debounce
+    if (HUB_CHECK_RATE_LIMIT_MS > 0) {
+      const elapsed = Date.now() - lastCheckTime;
+      if (elapsed < HUB_CHECK_RATE_LIMIT_MS) {
+        showToast(`Please wait ${Math.ceil((HUB_CHECK_RATE_LIMIT_MS - elapsed) / 1000)}s`);
+        return;
+      }
+    }
+
+    joinBtn.disabled = true; joinBtn.textContent = 'Checking…';
+    audienceBtn.disabled = true;
+    lastCheckTime = Date.now();
+
+    try {
+      const activeRes = await fetch('/api/active-game', { cache: 'no-store' });
+      const active = await activeRes.json();
+      if (!active) throw new Error('offline');
+
+      const checkRes = await fetch(`/api/check-room?game=${active.id}&code=${encodeURIComponent(room)}`);
+      const check = await checkRes.json();
+
+      if (!check.valid) {
+        const msg = check.reason === 'full' ? 'Room full' : 'Room not found';
+        throw new Error(msg);
+      }
+
+      // Audience mode not supported for this game?
+      if (audience && check.audience === false) {
+        showToast('Audience mode not available — joining as player');
+        // fall through to redirect as player
+      }
+
+      // Valid → redirect to player page with resolved room code
+      const params = new URLSearchParams();
+      params.set('room', check.roomCode || room);
+      params.set('name', name);
+      if (audience && check.audience !== false) params.set('audience', 'true');
+      window.location.href = '/player/?' + params.toString();
+    } catch (e) {
+      showToast(e.message);
+    } finally {
+      joinBtn.disabled = false; joinBtn.textContent = 'Connect';
+      audienceBtn.disabled = false;
+    }
+  }
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!joinBtn.disabled) tryJoin(false);
+  });
+
+  audienceBtn.addEventListener('click', () => {
+    if (!audienceBtn.disabled) tryJoin(true);
+  });
+
+  micBtn.addEventListener('click', async () => {
+    if (micStream) {
+      stopMicTest();
+      return;
+    }
+    try {
+      micStream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      micBtn.textContent = '🛑 Stop Test';
+      micBtn.classList.add('active');
+      micBtn.classList.remove('error');
+      micViz.classList.add('active');
+      startVisualizer(micStream);
+    } catch (e) {
+      micBtn.classList.add('error');
+      micBtn.textContent = '❌ Mic access denied';
+      setTimeout(() => {
+        micBtn.textContent = '🎤 Test Microphone';
+        micBtn.classList.remove('error');
+      }, 2500);
+    }
+  });
+
+  function stopMicTest() {
+    if (micStream) {
+      micStream.getTracks().forEach(t => t.stop());
+      micStream = null;
+    }
+    if (micAnimationId) cancelAnimationFrame(micAnimationId);
+    micViz.classList.remove('active');
+    micViz.innerHTML = '';
+    micBars = [];
+    micBtn.textContent = '🎤 Test Microphone';
+    micBtn.classList.remove('active', 'error');
+  }
+
+  function startVisualizer(stream) {
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const analyser = audioCtx.createAnalyser();
+    analyser.fftSize = 64;
+    analyser.smoothingTimeConstant = 0.8;
+    const source = audioCtx.createMediaStreamSource(stream);
+    source.connect(analyser);
+
+    const barCount = 32;
+    for (let i = 0; i < barCount; i++) {
+      const bar = document.createElement('div');
+      bar.className = 'mic-bar';
+      bar.style.left = (i / barCount * 100) + '%';
+      bar.style.height = '2px';
+      micViz.appendChild(bar);
+      micBars.push(bar);
+    }
+
+    const dataArray = new Uint8Array(analyser.frequencyBinCount);
+    function animate() {
+      analyser.getByteFrequencyData(dataArray);
+      micBars.forEach((bar, i) => {
+        const val = dataArray[i] || 0;
+        bar.style.height = Math.max(2, (val / 255) * 36) + 'px';
+      });
+      micAnimationId = requestAnimationFrame(animate);
+    }
+    animate();
+  }
+
+  const publicGamesList = document.getElementById('publicGamesList');
+  const publicGamesEmpty = document.getElementById('publicGamesEmpty');
+  const publicRefreshBtn = document.getElementById('publicRefreshBtn');
+
+  let publicGamesPoll = null;
+
+  function escapeHtml(t) {
+    const d = document.createElement('div');
+    d.textContent = t == null ? '' : String(t);
+    return d.innerHTML;
+  }
+
+  function renderPublicGames(games) {
+    const list = (Array.isArray(games) ? games : []).filter(g => g && g.roomCode);
+
+    if (list.length === 0) {
+      publicGamesList.innerHTML = '';
+      publicGamesList.appendChild(publicGamesEmpty);
+      publicGamesEmpty.textContent = 'No public games available';
+      return;
+    }
+
+    list.sort((a, b) => {
+      if (!!a.lobby !== !!b.lobby) return a.lobby ? -1 : 1;
+      return (b.createdAt || 0) - (a.createdAt || 0);
+    });
+
+    publicGamesList.innerHTML = list.map(g => {
+      const code = String(g.roomCode).toUpperCase();
+      const lobby = !!g.lobby;
+      const badgeClass = lobby ? 'lobby' : 'in-progress';
+      const badgeText = lobby ? 'Joinable' : 'In Progress';
+      const count = typeof g.playerCount === 'number' ? g.playerCount : 0;
+      const displayName = g.hostName || code;
+      return `
+        <div class="public-game-item" data-room="${escapeHtml(code)}" data-name="${escapeHtml(displayName)}">
+          <div class="public-game-info">
+            <span class="public-game-name">${escapeHtml(displayName)}</span>
+            <span class="public-game-meta"><span class="public-game-code">${escapeHtml(code)}</span> · ${count} player${count !== 1 ? 's' : ''}</span>
+          </div>
+          <span class="public-game-badge ${badgeClass}">${badgeText}</span>
+        </div>
+      `;
+    }).join('');
+
+    publicGamesList.querySelectorAll('.public-game-item').forEach(item => {
+      item.addEventListener('click', () => {
+        roomInput.value = item.dataset.name;
+        nameInput.focus();
+        validate();
+      });
+    });
+  }
+
+  async function refreshPublicGames() {
+    try {
+      const gamesRes = await fetch('/api/public-games', { cache: 'no-store' });
+      let games = [];
+      if (gamesRes.ok) {
+        const data = await gamesRes.json();
+        games = Array.isArray(data) ? data : [];
+      }
+      renderPublicGames(games);
+    } catch (e) {
+      renderPublicGames([]);
+    }
+  }
+
+  publicRefreshBtn.addEventListener('click', refreshPublicGames);
+
+  function startPublicGamesPolling() {
+    stopPublicGamesPolling();
+    refreshPublicGames();
+    publicGamesPoll = setInterval(refreshPublicGames, 5000);
+  }
+
+  function stopPublicGamesPolling() {
+    if (publicGamesPoll) {
+      clearInterval(publicGamesPoll);
+      publicGamesPoll = null;
+    }
+  }
+
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) stopPublicGamesPolling();
+    else startPublicGamesPolling();
+  });
+
+  startPublicGamesPolling();
+
+  roomInput.focus();
+})();
+</script>
+</body>
+</html>

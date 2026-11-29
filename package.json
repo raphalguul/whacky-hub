@@ -1,0 +1,102 @@
+{
+  "name": "whacky-hub",
+  "productName": "Whacky Hub",
+  "version": "1.2.0",
+  "description": "Whacky Hub - Unified launcher for Whacky games",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev",
+    "icon": "python scripts/make-icon.py",
+    "build-worker": "powershell -NoProfile -ExecutionPolicy Bypass -File build-worker.ps1",
+    "fetch-cloudflared": "node scripts/fetch-cloudflared.js",
+    "pack": "npm run build-worker && node scripts/fetch-cloudflared.js && electron-builder --win --dir",
+    "dist": "npm run build-worker && node scripts/fetch-cloudflared.js && electron-builder --win nsis",
+    "build": "npm run build-worker && node scripts/fetch-cloudflared.js && electron-builder --win nsis",
+    "release": "npm run build-worker && node scripts/fetch-cloudflared.js && electron-builder --win nsis --publish always"
+  },
+  "keywords": [
+    "electron",
+    "whacky",
+    "launcher"
+  ],
+  "author": "Whacky",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/raphalguul/whacky-hub.git"
+  },
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  },
+  "devDependencies": {
+    "electron": "^28.3.3",
+    "electron-builder": "^26.18.0"
+  },
+  "overrides": {
+    "yauzl": "^3.3.1"
+  },
+  "type": "commonjs",
+  "build": {
+    "appId": "win.whacky.hub",
+    "productName": "Whacky Hub",
+    "publish": {
+      "provider": "github",
+      "owner": "raphalguul",
+      "repo": "whacky-hub"
+    },
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "index.html",
+      "tunnel-setup.html",
+      "worker.js",
+      "tunnel-manager.js",
+      "d1.js",
+      "Icons/**/*",
+      "build/icon.ico",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "tunnel-manager.js",
+      "d1.js"
+    ],
+    "extraResources": [
+      {
+        "from": "vendor",
+        "to": ".",
+        "filter": [
+          "cloudflared.exe"
+        ]
+      },
+      {
+        "from": "build/icon.ico",
+        "to": "icon.ico"
+      }
+    ],
+    "win": {
+      "icon": "build/icon.ico",
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Whacky Hub",
+      "artifactName": "Whacky-Hub-Setup-${version}.${ext}"
+    }
+  }
+}

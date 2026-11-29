@@ -1,0 +1,1154 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Whacky Hub</title>
+  <link rel="icon" href="build/icon.ico">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'">
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      padding: 24px;
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, Ubuntu, sans-serif;
+      background: linear-gradient(135deg, #1a1a2e 0%, #16213e 100%);
+      color: #fff;
+      min-height: 100vh;
+    }
+
+    .container {
+      width: 100%;
+    }
+
+    header {
+      position: relative;
+      text-align: center;
+      margin-bottom: 30px;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: 2.5rem;
+      font-weight: 700;
+      letter-spacing: 2px;
+    }
+
+    .settings-btn {
+      position: absolute;
+      top: 0;
+      right: 0;
+      width: 40px;
+      height: 40px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: none;
+      border-radius: 8px;
+      background: rgba(255, 255, 255, 0.1);
+      color: #ccc;
+      font-size: 1.3rem;
+      line-height: 1;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .settings-btn:hover {
+      background: rgba(255, 255, 255, 0.2);
+      color: #fff;
+    }
+
+    .status-bar {
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 8px;
+      padding: 15px;
+      margin-bottom: 30px;
+    }
+
+    .status-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+
+    .status-label {
+      font-size: 0.9rem;
+      color: #ccc;
+    }
+
+    .status-value {
+      font-size: 0.9rem;
+      font-weight: 500;
+    }
+
+    .status-value.connected {
+      color: #4ade80;
+    }
+
+    .status-value.disconnected {
+      color: #f87171;
+    }
+
+    .status-value.active {
+      color: #60a5fa;
+    }
+
+    .game-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+      gap: 16px;
+      align-items: stretch;
+    }
+
+    .game-card {
+      position: relative;
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 12px;
+      padding: 18px;
+      text-align: center;
+      transition: all 0.2s ease;
+      border: 2px solid transparent;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      min-width: 0;
+    }
+
+    .game-card:hover {
+      background: rgba(255, 255, 255, 0.1);
+      transform: translateY(-2px);
+    }
+
+    .game-card.active {
+      border-color: #60a5fa;
+      background: rgba(96, 165, 250, 0.1);
+    }
+
+    .game-icon {
+      position: relative;
+      width: 72px;
+      height: 72px;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 3rem;
+      line-height: 1;
+    }
+
+    .game-icon-emoji {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .game-icon-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      object-position: center;
+    }
+
+    .game-gear {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      width: 30px;
+      height: 30px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      border: none;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.08);
+      color: #b8c0d0;
+      font-size: 1.05rem;
+      line-height: 1;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .game-gear:hover {
+      background: rgba(255, 255, 255, 0.18);
+      color: #fff;
+    }
+
+    .game-name {
+      font-size: 1.1rem;
+      font-weight: 600;
+      margin-bottom: 6px;
+      overflow-wrap: anywhere;
+    }
+
+    .game-status {
+      font-size: 0.8rem;
+      color: #999;
+    }
+
+    .game-status.running {
+      color: #4ade80;
+    }
+
+    .game-status.ready {
+      color: #93c5fd;
+    }
+
+    .game-status.starting {
+      color: #fbbf24;
+    }
+
+    .game-status.unconfigured {
+      color: #f87171;
+    }
+
+    .game-status.error {
+      color: #f87171;
+    }
+
+    .mode-badge {
+      margin-top: 8px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      background: rgba(96, 165, 250, 0.18);
+      color: #93c5fd;
+      font-size: 0.7rem;
+      font-weight: 600;
+      letter-spacing: 0.03em;
+    }
+
+    .game-actions {
+      display: flex;
+      gap: 10px;
+      width: 100%;
+      margin-top: auto;
+      padding-top: 14px;
+    }
+
+    button.game-btn {
+      flex: 1;
+      min-width: 0;
+      padding: 10px 12px;
+      border: none;
+      border-radius: 8px;
+      font-size: 0.95rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .btn-start {
+      background: #60a5fa;
+      color: #fff;
+    }
+
+    .btn-start:hover {
+      background: #3b82f6;
+    }
+
+    .btn-start:active {
+      transform: scale(0.98);
+    }
+
+    .btn-stop {
+      background: #f87171;
+      color: #fff;
+    }
+
+    .btn-stop:hover {
+      background: #ef4444;
+    }
+
+    .btn-stop:active {
+      transform: scale(0.98);
+    }
+
+    .btn-stop:disabled {
+      background: #4b5563;
+      cursor: not-allowed;
+    }
+
+    .modal-overlay {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      background: rgba(0, 0, 0, 0.65);
+      z-index: 1000;
+    }
+
+    .modal-overlay.open {
+      display: flex;
+    }
+
+    .modal {
+      width: 100%;
+      max-width: 560px;
+      max-height: 90vh;
+      display: flex;
+      flex-direction: column;
+      background: #16213e;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 14px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.5);
+      overflow: hidden;
+    }
+
+    .modal-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 20px 20px 15px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    }
+
+    .modal-header h2 {
+      margin: 0;
+      font-size: 1.2rem;
+    }
+
+    .modal-close {
+      width: 32px;
+      height: 32px;
+      border: none;
+      border-radius: 6px;
+      background: rgba(255, 255, 255, 0.1);
+      color: #ccc;
+      font-size: 1.4rem;
+      line-height: 1;
+      cursor: pointer;
+    }
+
+    .modal-close:hover {
+      background: rgba(255, 255, 255, 0.2);
+      color: #fff;
+    }
+
+    .modal-body {
+      padding: 20px;
+      overflow-y: auto;
+    }
+
+    .settings {
+      margin: 0;
+      padding: 0;
+    }
+
+    .settings-section {
+      background: rgba(255, 255, 255, 0.05);
+      border-radius: 8px;
+      padding: 15px;
+      margin-bottom: 15px;
+    }
+
+    .settings-section h3 {
+      margin: 0 0 10px 0;
+      font-size: 0.9rem;
+      color: #bbb;
+    }
+
+    .path-field {
+      margin-bottom: 15px;
+    }
+
+    .path-field:last-child {
+      margin-bottom: 0;
+    }
+
+    .path-label {
+      display: block;
+      margin-bottom: 6px;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: #ddd;
+    }
+
+    .path-input-group {
+      display: flex;
+      gap: 10px;
+    }
+
+    .path-input-group input {
+      flex: 1;
+      padding: 8px 12px;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 6px;
+      background: rgba(0, 0, 0, 0.2);
+      color: #fff;
+      font-size: 0.9rem;
+    }
+
+    .path-input-group input:focus {
+      outline: none;
+      border-color: #60a5fa;
+    }
+
+    .config-status {
+      margin: 0;
+      font-size: 0.85rem;
+      color: #9ca3af;
+    }
+
+    .config-status.missing {
+      color: #fbbf24;
+    }
+
+    .btn-select {
+      padding: 8px 16px;
+      border: none;
+      border-radius: 6px;
+      background: #4b5563;
+      color: #fff;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+
+    .btn-select:hover {
+      background: #6b7280;
+    }
+
+    .btn-save {
+      padding: 8px 16px;
+      border: none;
+      border-radius: 6px;
+      background: #10b981;
+      color: #fff;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+
+    .btn-save:hover {
+      background: #059669;
+    }
+
+    .btn-auto-detect {
+      padding: 8px 16px;
+      border: none;
+      border-radius: 6px;
+      background: #8b5cf6;
+      color: #fff;
+      cursor: pointer;
+      font-size: 0.9rem;
+    }
+
+    .btn-auto-detect:hover {
+      background: #7c3aed;
+    }
+
+    .btn-save:disabled {
+      background: #4b5563;
+      cursor: not-allowed;
+    }
+
+    .mode-toggle {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .mode-toggle label {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      border: 1px solid rgba(255, 255, 255, 0.15);
+      border-radius: 6px;
+      background: rgba(0, 0, 0, 0.15);
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+
+    .mode-toggle label:has(input:checked) {
+      border-color: #60a5fa;
+      background: rgba(96, 165, 250, 0.18);
+    }
+
+    .modal-footer {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 15px;
+    }
+
+    .refresh-btn {
+      padding: 5px 10px;
+      border: none;
+      border-radius: 4px;
+      background: #4b5563;
+      color: #fff;
+      cursor: pointer;
+      font-size: 0.8rem;
+    }
+
+    .refresh-btn:hover {
+      background: #6b7280;
+    }
+
+    .loading {
+      opacity: 0.6;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <h1>Whacky Hub</h1>
+      <button class="settings-btn" id="btn-open-settings" title="Settings" aria-label="Settings">&#9881;</button>
+    </header>
+
+    <div class="status-bar">
+      <div class="status-row">
+        <span class="status-label">Tunnel Daemon</span>
+        <span id="tunnel-status" class="status-value disconnected">Not running</span>
+        <button id="refresh-tunnel-btn" class="refresh-btn">↻</button>
+      </div>
+      <div class="status-row">
+        <span class="status-label">Active Game</span>
+        <span id="active-game" class="status-value">None</span>
+      </div>
+      <div class="status-row">
+        <span class="status-label">Registered Processes</span>
+        <span id="registered-games" class="status-value">0</span>
+      </div>
+    </div>
+
+    <div class="game-grid" id="game-grid">
+      <div class="game-card" id="game-card-dub">
+        <button class="game-gear" id="btn-settings-dub" title="Whacky Dub settings" aria-label="Whacky Dub settings">&#9881;</button>
+        <div class="game-icon"><span class="game-icon-emoji">🎵</span></div>
+        <div class="game-name">Whacky Dub</div>
+        <div class="game-status" id="game-status-dub">Stopped</div>
+        <div class="mode-badge" id="mode-badge-dub">Code</div>
+        <div class="game-actions">
+          <button class="game-btn btn-start" id="btn-start-dub">Start</button>
+          <button class="game-btn btn-stop" id="btn-stop-dub" disabled>Stop</button>
+        </div>
+      </div>
+
+      <div class="game-card" id="game-card-pedia">
+        <button class="game-gear" id="btn-settings-pedia" title="Whackypedia settings" aria-label="Whackypedia settings">&#9881;</button>
+        <div class="game-icon"><span class="game-icon-emoji">📚</span></div>
+        <div class="game-name">Whackypedia</div>
+        <div class="game-status" id="game-status-pedia">Stopped</div>
+        <div class="mode-badge" id="mode-badge-pedia">Code</div>
+        <div class="game-actions">
+          <button class="game-btn btn-start" id="btn-start-pedia">Start</button>
+          <button class="game-btn btn-stop" id="btn-stop-pedia" disabled>Stop</button>
+        </div>
+      </div>
+
+      <div class="game-card" id="game-card-pics">
+        <button class="game-gear" id="btn-settings-pics" title="Whacky Pics settings" aria-label="Whacky Pics settings">&#9881;</button>
+        <div class="game-icon"><span class="game-icon-emoji">🎨</span></div>
+        <div class="game-name">Whacky Pics</div>
+        <div class="game-status" id="game-status-pics">Stopped</div>
+        <div class="mode-badge" id="mode-badge-pics">Code</div>
+        <div class="game-actions">
+          <button class="game-btn btn-start" id="btn-start-pics">Start</button>
+          <button class="game-btn btn-stop" id="btn-stop-pics" disabled>Stop</button>
+        </div>
+      </div>
+
+      <div class="game-card" id="game-card-tube">
+        <button class="game-gear" id="btn-settings-tube" title="Whacky Tube settings" aria-label="Whacky Tube settings">&#9881;</button>
+        <div class="game-icon"><span class="game-icon-emoji">🎥</span></div>
+        <div class="game-name">Whacky Tube</div>
+        <div class="game-status" id="game-status-tube">Stopped</div>
+        <div class="mode-badge" id="mode-badge-tube">Code</div>
+        <div class="game-actions">
+          <button class="game-btn btn-start" id="btn-start-tube">Start</button>
+          <button class="game-btn btn-stop" id="btn-stop-tube" disabled>Stop</button>
+        </div>
+      </div>
+
+      <div class="game-card" id="game-card-wilty">
+        <button class="game-gear" id="btn-settings-wilty" title="Would I Lie To You? settings" aria-label="Would I Lie To You? settings">&#9881;</button>
+        <div class="game-icon"><span class="game-icon-emoji">🤥</span></div>
+        <div class="game-name">Would I Lie To You?</div>
+        <div class="game-status" id="game-status-wilty">Stopped</div>
+        <div class="mode-badge" id="mode-badge-wilty">Code</div>
+        <div class="game-actions">
+          <button class="game-btn btn-start" id="btn-start-wilty">Start</button>
+          <button class="game-btn btn-stop" id="btn-stop-wilty" disabled>Stop</button>
+        </div>
+      </div>
+    </div>
+    </div>
+
+    <div class="modal-overlay" id="settings-modal" aria-hidden="true">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+        <div class="modal-header">
+          <h2 id="settings-title">Settings</h2>
+          <button class="modal-close" id="btn-close-settings" aria-label="Close settings">&times;</button>
+        </div>
+        <div class="modal-body">
+          <div class="settings">
+            <div class="settings-section">
+              <h3>Games Root</h3>
+              <div class="path-field">
+                <label class="path-label" for="games-root">Folder containing the Whacky game folders</label>
+                <div class="path-input-group">
+                  <input type="text" id="games-root" placeholder="Folder containing the Whacky game folders">
+                  <button class="btn-select" id="btn-select-games-root">Browse</button>
+                </div>
+              </div>
+              <p class="config-status" style="margin-top: 8px;">Per-game code and .exe paths are set from the ⚙ button on each tile.</p>
+              <div style="display: flex; gap: 10px; margin-top: 15px;">
+                <button id="btn-auto-detect" class="btn-auto-detect">Auto-Detect Games</button>
+                <button id="btn-save-paths" class="btn-save">Save Root</button>
+              </div>
+            </div>
+            <div class="settings-section">
+              <h3>Host Configuration</h3>
+              <p id="config-status" class="config-status">Checking...</p>
+              <p id="config-details" class="config-status" style="margin-top: 6px; color: #9ca3af;"></p>
+              <div style="display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap;">
+                <button id="btn-setup-tunnel" class="btn-auto-detect">Set Up Tunnel</button>
+                <button id="btn-deploy-worker" class="btn-auto-detect">Deploy Worker</button>
+                <button id="btn-import-config" class="btn-select">Import Config (advanced)</button>
+                <button id="btn-open-config" class="btn-select">Open Config Folder</button>
+              </div>
+            </div>
+            <div class="settings-section">
+              <h3>Updates</h3>
+              <p id="update-status" class="config-status">Checking...</p>
+              <div style="display: flex; gap: 10px; margin-top: 10px; flex-wrap: wrap;">
+                <button id="btn-check-updates" class="btn-auto-detect">Check for Updates</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="modal-overlay" id="game-settings-modal" aria-hidden="true">
+      <div class="modal" role="dialog" aria-modal="true" aria-labelledby="game-settings-title">
+        <div class="modal-header">
+          <h2 id="game-settings-title">Game Settings</h2>
+          <button class="modal-close" id="btn-close-game-settings" aria-label="Close">&times;</button>
+        </div>
+        <div class="modal-body">
+          <div class="settings">
+            <div class="settings-section">
+              <h3>Launch Mode</h3>
+              <div class="mode-toggle">
+                <label><input type="radio" name="game-mode" value="code" checked> Code (npm run electron:dev)</label>
+                <label><input type="radio" name="game-mode" value="build"> Build (.exe)</label>
+              </div>
+            </div>
+            <div class="settings-section">
+              <h3>Paths</h3>
+              <div class="path-field">
+                <label class="path-label" for="game-code-path">Code folder (contains package.json)</label>
+                <div class="path-input-group">
+                  <input type="text" id="game-code-path" placeholder="Folder containing package.json">
+                  <button class="btn-select" id="btn-select-code-path">Browse</button>
+                </div>
+              </div>
+              <div class="path-field">
+                <label class="path-label" for="game-exe-path">Build executable (.exe)</label>
+                <div class="path-input-group">
+                  <input type="text" id="game-exe-path" placeholder="Full path to the .exe">
+                  <button class="btn-select" id="btn-select-exe-path">Browse</button>
+                </div>
+              </div>
+              <p id="game-settings-error" class="config-status missing"></p>
+            </div>
+          </div>
+          <div class="modal-footer">
+            <button class="btn-auto-detect" id="btn-detect-this-game">Auto-detect this game</button>
+            <button class="btn-save" id="btn-save-game-settings">Save</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+  <script>
+    const games = ['dub', 'pedia', 'pics', 'tube', 'wilty'];
+    const gameNames = {
+      dub: 'Whacky Dub',
+      pedia: 'Whackypedia',
+      pics: 'Whacky Pics',
+      tube: 'Whacky Tube',
+      wilty: 'Would I Lie To You?',
+    };
+    const gameSettings = {};
+    const gameReadiness = {};
+    const startingGames = {};
+    const errorUntil = {};
+    let currentSettingsGame = null;
+    let tunnelStatus = null;
+
+    // Tile headline state is based on local configuration, not on whether a
+    // game process has checked in with the tunnel daemon.
+    function tileState(game, status) {
+      if (status && game === status.activeGame) return { text: 'Running', className: 'game-status running', title: '' };
+      if (startingGames[game]) return { text: 'Starting…', className: 'game-status starting', title: '' };
+      const readiness = gameReadiness[game];
+      if (readiness && readiness.ready) return { text: 'Ready', className: 'game-status ready', title: '' };
+      return {
+        text: 'Not configured',
+        className: 'game-status unconfigured',
+        title: (readiness && readiness.reason) || 'Not configured',
+      };
+    }
+
+    function applyTileState(game, status) {
+      if (Date.now() < (errorUntil[game] || 0)) return;
+      const state = tileState(game, status);
+      const statusEl = document.getElementById(`game-status-${game}`);
+      statusEl.textContent = state.text;
+      statusEl.className = state.className;
+      statusEl.title = state.title;
+    }
+
+    // Update UI from status data
+    function updateUI(status) {
+      if (!status) {
+        document.getElementById('tunnel-status').textContent = 'Not running';
+        document.getElementById('tunnel-status').className = 'status-value disconnected';
+        document.getElementById('active-game').textContent = 'None';
+        document.getElementById('registered-games').textContent = '0';
+        games.forEach(game => {
+          applyTileState(game, null);
+          document.getElementById(`btn-stop-${game}`).disabled = true;
+          document.getElementById(`btn-start-${game}`).disabled = false;
+          document.getElementById(`game-card-${game}`).classList.remove('active');
+        });
+        return;
+      }
+
+      document.getElementById('tunnel-status').textContent = status.daemonRunning ? 'Running' : 'Not running';
+      document.getElementById('tunnel-status').className = status.daemonRunning
+        ? 'status-value connected'
+        : 'status-value disconnected';
+
+      document.getElementById('active-game').textContent = status.activeGame || 'None';
+      document.getElementById('active-game').className = status.activeGame ? 'status-value active' : 'status-value';
+      document.getElementById('registered-games').textContent = status.registeredGames?.length || 0;
+
+      games.forEach(game => {
+        const isRunning = game === status.activeGame;
+        document.getElementById(`btn-stop-${game}`).disabled = !isRunning;
+        document.getElementById(`btn-start-${game}`).disabled = isRunning || !!startingGames[game];
+        applyTileState(game, status);
+        document.getElementById(`game-card-${game}`).classList.toggle('active', isRunning);
+      });
+    }
+
+    function showGameError(gameId, message) {
+      const statusEl = document.getElementById(`game-status-${gameId}`);
+      if (!statusEl) return;
+      statusEl.textContent = message;
+      statusEl.className = 'game-status error';
+      statusEl.title = message;
+      errorUntil[gameId] = Date.now() + 6000;
+    }
+
+    function updateModeBadge(gameId) {
+      const badge = document.getElementById(`mode-badge-${gameId}`);
+      if (badge) badge.textContent = gameSettings[gameId]?.mode === 'build' ? 'Build' : 'Code';
+    }
+
+    // Load per-game settings and the games root
+    async function loadGameSettings() {
+      try {
+        const [settings, root] = await Promise.all([
+          window.whackyHub.getGameSettings(),
+          window.whackyHub.getGamesRoot(),
+        ]);
+        document.getElementById('games-root').value = root || '';
+        games.forEach(game => {
+          gameSettings[game] = settings[game] || { mode: 'code', codePath: '', exePath: '' };
+          updateModeBadge(game);
+        });
+      } catch (e) {
+        console.error('Error loading game settings:', e);
+      }
+    }
+
+    function applyGameIcons(icons) {
+      games.forEach(game => {
+        const container = document.querySelector(`#game-card-${game} .game-icon`);
+        if (!container) return;
+        let img = container.querySelector('.game-icon-img');
+        const emoji = container.querySelector('.game-icon-emoji');
+        const src = icons && icons[game];
+
+        if (!src) {
+          if (img) img.remove();
+          if (emoji) emoji.style.display = '';
+          return;
+        }
+
+        if (!img) {
+          img = document.createElement('img');
+          img.className = 'game-icon-img';
+          img.alt = '';
+          img.addEventListener('error', () => {
+            img.remove();
+            const fallback = container.querySelector('.game-icon-emoji');
+            if (fallback) fallback.style.display = '';
+          });
+          container.appendChild(img);
+        }
+        img.onload = () => {
+          const fallback = container.querySelector('.game-icon-emoji');
+          if (fallback) fallback.style.display = 'none';
+        };
+        img.src = src;
+      });
+    }
+
+    async function loadGameIcons() {
+      try {
+        applyGameIcons(await window.whackyHub.getGameIcons());
+      } catch (e) {
+        console.error('Error loading game icons:', e);
+      }
+    }
+
+    // Auto-detect all games from the games root (keeps each game's chosen mode)
+    async function autoDetectPaths() {
+      try {
+        const root = document.getElementById('games-root').value.trim();
+        await window.whackyHub.setGamesRoot(root);
+        const settings = await window.whackyHub.autoDetectGamePaths();
+        games.forEach(game => {
+          gameSettings[game] = settings[game] || gameSettings[game];
+          updateModeBadge(game);
+        });
+        await refreshTunnelStatus();
+      } catch (e) {
+        console.error('Error auto-detecting games:', e);
+      }
+    }
+
+    // Save only the games root; each game's paths are saved by its own gear.
+    async function savePaths() {
+      const root = document.getElementById('games-root').value.trim();
+      await window.whackyHub.setGamesRoot(root);
+    }
+
+    // Per-game settings modal
+    const gameSettingsModal = document.getElementById('game-settings-modal');
+
+    function fillGameSettingsForm(gameId) {
+      const settings = gameSettings[gameId] || { mode: 'code', codePath: '', exePath: '' };
+      document.getElementById('game-settings-title').textContent = `${gameNames[gameId]} Settings`;
+      document.getElementById('game-code-path').value = settings.codePath || '';
+      document.getElementById('game-exe-path').value = settings.exePath || '';
+      const mode = settings.mode === 'build' ? 'build' : 'code';
+      const radio = document.querySelector(`input[name="game-mode"][value="${mode}"]`);
+      if (radio) radio.checked = true;
+      document.getElementById('game-settings-error').textContent = '';
+    }
+
+    function openGameSettings(gameId) {
+      currentSettingsGame = gameId;
+      fillGameSettingsForm(gameId);
+      gameSettingsModal.classList.add('open');
+      gameSettingsModal.setAttribute('aria-hidden', 'false');
+    }
+
+    function closeGameSettings() {
+      gameSettingsModal.classList.remove('open');
+      gameSettingsModal.setAttribute('aria-hidden', 'true');
+      currentSettingsGame = null;
+    }
+
+    async function saveGameSettings() {
+      if (!currentSettingsGame) return;
+      const gameId = currentSettingsGame;
+      const modeInput = document.querySelector('input[name="game-mode"]:checked');
+      const payload = {
+        mode: modeInput ? modeInput.value : 'code',
+        codePath: document.getElementById('game-code-path').value.trim(),
+        exePath: document.getElementById('game-exe-path').value.trim(),
+      };
+      try {
+        const result = await window.whackyHub.setGameSetting(gameId, payload);
+        if (!result.ok) throw new Error(result.error || 'Could not save settings');
+        gameSettings[gameId] = result.settings;
+        updateModeBadge(gameId);
+        closeGameSettings();
+        await refreshTunnelStatus();
+      } catch (e) {
+        document.getElementById('game-settings-error').textContent = e.message;
+      }
+    }
+
+    async function detectThisGame() {
+      if (!currentSettingsGame) return;
+      try {
+        const result = await window.whackyHub.autoDetectGameSetting(currentSettingsGame);
+        if (!result.ok) throw new Error(result.error || 'Could not auto-detect this game');
+        gameSettings[currentSettingsGame] = result.settings;
+        updateModeBadge(currentSettingsGame);
+        fillGameSettingsForm(currentSettingsGame);
+        await refreshTunnelStatus();
+      } catch (e) {
+        document.getElementById('game-settings-error').textContent = e.message;
+      }
+    }
+
+    // Refresh host configuration status
+    async function refreshConfigStatus() {
+      try {
+        const status = await window.whackyHub.getConfigStatus();
+        const el = document.getElementById('config-status');
+        const details = document.getElementById('config-details');
+        details.textContent = '';
+        if (status.configMissing) {
+          el.textContent = 'cloudflare-config.json not found — run Set Up Tunnel to enable online play.';
+          el.className = 'config-status missing';
+        } else if (!status.cloudflaredFound) {
+          el.textContent = 'Config loaded, but cloudflared.exe was not found.';
+          el.className = 'config-status missing';
+        } else {
+          el.textContent = `Config loaded from ${status.configPath}`;
+          el.className = 'config-status';
+          const parts = [];
+          if (status.domain) parts.push(`Domain: ${status.domain}`);
+          if (status.hubHostname) parts.push(`Hub: ${status.hubHostname}`);
+          if (status.tunnelHostname) parts.push(`Tunnel: ${status.tunnelHostname}`);
+          if (status.tunnelName) parts.push(`Name: ${status.tunnelName}`);
+          parts.push(status.d1Configured ? 'D1: configured' : 'D1: missing');
+          parts.push(status.workerDeployed
+            ? (status.workerUpdateAvailable ? `Worker: ${status.workerName || 'deployed'} (update available)` : `Worker: ${status.workerName || 'deployed'}`)
+            : (status.bundledWorkerAvailable ? 'Worker: not deployed' : 'Worker: bundle missing'));
+          details.textContent = parts.join(' · ');
+        }
+      } catch (e) {
+        console.error('Error reading config status:', e);
+      }
+    }
+
+    async function deployWorker() {
+      const el = document.getElementById('config-details');
+      el.textContent = 'Deploying Worker...';
+      try {
+        const result = await window.whackyHub.deployWorker({});
+        if (!result || !result.ok) {
+          const message = (result && result.error) || 'Could not deploy Worker';
+          const hint = result && result.hint ? `\n${result.hint}` : '';
+          el.textContent = message + hint;
+          el.className = 'config-status missing';
+          return;
+        }
+        el.className = 'config-status';
+        await refreshConfigStatus();
+      } catch (e) {
+        el.textContent = e.message;
+        el.className = 'config-status missing';
+      }
+    }
+
+    async function refreshUpdateState() {
+      const el = document.getElementById('update-status');
+      try {
+        const state = await window.whackyHub.getUpdateState();
+        const parts = [`Version ${state.version}`];
+        if (state.skippedVersion) parts.push(`Skipping ${state.skippedVersion}; a newer version will prompt again.`);
+        else parts.push('A check runs on startup.');
+        el.textContent = parts.join(' · ');
+        el.className = 'config-status';
+      } catch (e) {
+        el.textContent = 'Update status unavailable.';
+        el.className = 'config-status missing';
+      }
+    }
+
+    async function checkForUpdates() {
+      const el = document.getElementById('update-status');
+      el.textContent = 'Checking for updates...';
+      try {
+        const result = await window.whackyHub.checkForUpdates();
+        if (!result || !result.ok) {
+          el.textContent = (result && result.error) || 'Could not check for updates.';
+          el.className = 'config-status missing';
+          return;
+        }
+        if (!result.available) el.textContent = `Version ${await window.whackyHub.getAppVersion()} is up to date.`;
+        else if (result.skipped) el.textContent = `Version ${result.version} is available but skipped. A newer version will prompt again.`;
+        else el.textContent = `Version ${result.version} is available.`;
+        el.className = 'config-status';
+        await refreshUpdateState();
+      } catch (e) {
+        el.textContent = e.message;
+        el.className = 'config-status missing';
+      }
+    }
+
+    // Start game using the mode chosen on its tile
+    async function startGame(gameId) {
+      console.log(`[UI] Starting game: ${gameId}, mode: ${gameSettings[gameId]?.mode || 'code'}`);
+      startingGames[gameId] = true;
+      updateUI(tunnelStatus);
+      try {
+        const result = await window.whackyHub.startGame(gameId);
+        console.log(`[UI] startGame result:`, result);
+        if (result && !result.ok) showGameError(gameId, result.error || 'Failed to start');
+      } catch (e) {
+        console.error(`[UI] Error starting ${gameId}:`, e);
+        showGameError(gameId, e.message || 'Failed to start');
+      } finally {
+        startingGames[gameId] = false;
+        await refreshTunnelStatus();
+      }
+    }
+
+    // Stop game
+    async function stopGame(gameId) {
+      try {
+        await window.whackyHub.stopGame(gameId);
+        await refreshTunnelStatus();
+      } catch (e) {
+        console.error(`Error stopping ${gameId}:`, e);
+      }
+    }
+
+    // Stop all games
+    async function stopAllGames() {
+      try {
+        await window.whackyHub.stopAllGames();
+        await refreshTunnelStatus();
+      } catch (e) {
+        console.error('Error stopping all games:', e);
+      }
+    }
+
+    // Refresh tunnel status and local readiness. Readiness is fetched even if
+    // the daemon is unreachable, so a configured game still shows "Ready".
+    async function refreshTunnelStatus() {
+      let status = null;
+      try {
+        status = await window.whackyHub.getTunnelStatus();
+      } catch (e) { /* daemon may not be up yet */ }
+      try {
+        const readiness = await window.whackyHub.getGamesReadiness();
+        if (readiness) Object.assign(gameReadiness, readiness);
+      } catch (e) {
+        console.error('Error checking game readiness:', e);
+      }
+      tunnelStatus = status;
+      updateUI(status);
+    }
+
+    // Settings modal
+    const settingsModal = document.getElementById('settings-modal');
+
+    function openSettings() {
+      settingsModal.classList.add('open');
+      settingsModal.setAttribute('aria-hidden', 'false');
+      refreshConfigStatus();
+      refreshUpdateState();
+    }
+
+    function closeSettings() {
+      settingsModal.classList.remove('open');
+      settingsModal.setAttribute('aria-hidden', 'true');
+    }
+
+    // Event listeners
+    games.forEach(game => {
+      document.getElementById(`btn-start-${game}`).addEventListener('click', () => startGame(game));
+      document.getElementById(`btn-stop-${game}`).addEventListener('click', () => stopGame(game));
+      document.getElementById(`btn-settings-${game}`).addEventListener('click', () => openGameSettings(game));
+    });
+
+    document.getElementById('btn-auto-detect').addEventListener('click', autoDetectPaths);
+    document.getElementById('btn-save-paths').addEventListener('click', savePaths);
+    document.getElementById('btn-select-games-root').addEventListener('click', async () => {
+      const result = await window.whackyHub.showOpenDialog({ properties: ['openDirectory'] });
+      if (!result.canceled && result.filePaths.length > 0) {
+        document.getElementById('games-root').value = result.filePaths[0];
+      }
+    });
+    document.getElementById('refresh-tunnel-btn').addEventListener('click', refreshTunnelStatus);
+    document.getElementById('btn-setup-tunnel').addEventListener('click', () => {
+      window.whackyHub.openTunnelSetup();
+    });
+    document.getElementById('btn-deploy-worker').addEventListener('click', deployWorker);
+    document.getElementById('btn-check-updates').addEventListener('click', checkForUpdates);
+    document.getElementById('btn-import-config').addEventListener('click', async () => {
+      await window.whackyHub.importCloudflareConfig();
+      refreshConfigStatus();
+      refreshTunnelStatus();
+    });
+    document.getElementById('btn-open-config').addEventListener('click', () => {
+      window.whackyHub.openConfigFolder();
+    });
+    window.whackyHub.onTunnelSetupComplete(() => {
+      refreshConfigStatus();
+      refreshTunnelStatus();
+    });
+
+    document.getElementById('btn-open-settings').addEventListener('click', openSettings);
+    document.getElementById('btn-close-settings').addEventListener('click', closeSettings);
+    settingsModal.addEventListener('click', (event) => {
+      if (event.target === settingsModal) closeSettings();
+    });
+
+    document.getElementById('btn-close-game-settings').addEventListener('click', closeGameSettings);
+    document.getElementById('btn-save-game-settings').addEventListener('click', saveGameSettings);
+    document.getElementById('btn-detect-this-game').addEventListener('click', detectThisGame);
+    document.getElementById('btn-select-code-path').addEventListener('click', async () => {
+      const result = await window.whackyHub.showOpenDialog({ properties: ['openDirectory'] });
+      if (!result.canceled && result.filePaths.length > 0) {
+        document.getElementById('game-code-path').value = result.filePaths[0];
+      }
+    });
+    document.getElementById('btn-select-exe-path').addEventListener('click', async () => {
+      const result = await window.whackyHub.showOpenDialog({
+        properties: ['openFile'],
+        filters: [
+          { name: 'Executables', extensions: ['exe'] },
+          { name: 'All files', extensions: ['*'] },
+        ],
+      });
+      if (!result.canceled && result.filePaths.length > 0) {
+        document.getElementById('game-exe-path').value = result.filePaths[0];
+      }
+    });
+    gameSettingsModal.addEventListener('click', (event) => {
+      if (event.target === gameSettingsModal) closeGameSettings();
+    });
+
+    document.addEventListener('keydown', (event) => {
+      if (event.key !== 'Escape') return;
+      if (gameSettingsModal.classList.contains('open')) closeGameSettings();
+      else if (settingsModal.classList.contains('open')) closeSettings();
+    });
+
+    // Re-read /Icons when the window regains focus so swapped files show up
+    // without restarting the launcher.
+    let iconRefreshTimer = null;
+    window.addEventListener('focus', () => {
+      clearTimeout(iconRefreshTimer);
+      iconRefreshTimer = setTimeout(async () => {
+        try {
+          applyGameIcons(await window.whackyHub.refreshGameIcons());
+        } catch (e) {
+          console.error('Error refreshing game icons:', e);
+        }
+      }, 250);
+    });
+
+    // Initial load
+    loadGameSettings();
+    loadGameIcons();
+    refreshConfigStatus();
+    refreshTunnelStatus();
+
+    // Auto-refresh tunnel status every 5 seconds
+    setInterval(refreshTunnelStatus, 5000);
+  </script>
+</body>
+</html>

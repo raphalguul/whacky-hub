@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Whacky Hub - Tunnel Setup</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #1a1a2e; color: #eee; padding: 24px; }
+  h1 { font-size: 1.4rem; margin-bottom: 4px; }
+  .subtitle { color: #888; font-size: 0.85rem; margin-bottom: 20px; line-height: 1.4; }
+
+  .step { border: 1px solid #333; border-radius: 8px; margin-bottom: 10px; overflow: hidden; }
+  .step-header { display: flex; align-items: center; gap: 10px; padding: 12px 16px; cursor: pointer; background: #222; transition: background 0.15s; }
+  .step-header:hover { background: #282838; }
+  .step-num { width: 24px; height: 24px; border-radius: 50%; background: #333; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; font-weight: 700; flex-shrink: 0; }
+  .step.completed .step-num { background: #2d5a2d; color: #8f8; }
+  .step.running .step-num { background: #4a6fa5; color: #fff; animation: pulse 1s infinite; }
+  .step.failed .step-num { background: #5a2d2d; color: #f88; }
+  @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.5; } }
+  .step-title { font-size: 0.9rem; font-weight: 600; }
+  .step-status { margin-left: auto; font-size: 0.8rem; color: #888; }
+  .step.completed .step-status { color: #8f8; }
+  .step.failed .step-status { color: #f88; }
+
+  .step-body { display: none; padding: 0 16px 16px 16px; }
+  .step.open .step-body { display: block; }
+
+  .cmd-box { background: #111; border: 1px solid #333; border-radius: 6px; padding: 10px 14px; font-family: 'Cascadia Code', 'Fira Code', 'Consolas', monospace; font-size: 0.82rem; color: #ccc; margin: 10px 0; word-break: break-all; position: relative; }
+  .cmd-actions { display: flex; gap: 6px; margin-bottom: 12px; }
+  .cmd-actions button { padding: 6px 14px; border: none; border-radius: 5px; cursor: pointer; font-size: 0.8rem; font-weight: 600; transition: opacity 0.15s; }
+  .cmd-actions button:disabled { opacity: 0.4; cursor: default; }
+  .btn-copy { background: #333; color: #ccc; }
+  .btn-copy:hover:not(:disabled) { background: #444; }
+  .btn-run { background: #4a6fa5; color: #fff; }
+  .btn-run:hover:not(:disabled) { background: #5a8fc5; }
+  .btn-primary { background: #2d5a2d; color: #fff; padding: 8px 16px; border: none; border-radius: 5px; cursor: pointer; font-size: 0.85rem; font-weight: 600; }
+  .btn-primary:hover { background: #3a7a3a; }
+  .btn-primary:disabled { opacity: 0.4; cursor: default; }
+  .btn-danger { background: #5a2d2d; color: #fca5a5; padding: 8px 16px; border: none; border-radius: 5px; cursor: pointer; font-size: 0.85rem; font-weight: 600; }
+  .btn-danger:hover { background: #7a3a3a; }
+
+  .output-box { background: #0a0a0a; border: 1px solid #222; border-radius: 6px; padding: 10px; font-family: 'Consolas', monospace; font-size: 0.78rem; color: #aaa; max-height: 140px; overflow-y: auto; white-space: pre-wrap; display: none; margin-top: 8px; }
+  .output-box.visible { display: block; }
+  .output-box.ok { color: #8f8; }
+  .output-box.err { color: #f88; }
+
+  .input-row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
+  .input { padding: 8px 12px; background: #111; border: 1px solid #333; border-radius: 5px; color: #eee; font-size: 0.85rem; flex: 1; min-width: 180px; }
+  .input:focus { outline: none; border-color: #4a6fa5; }
+  .input-label { font-size: 0.8rem; color: #888; margin-bottom: 4px; }
+
+  .desc { font-size: 0.82rem; color: #aaa; margin-bottom: 8px; line-height: 1.45; }
+  .link { color: #4a6fa5; text-decoration: none; }
+  .link:hover { text-decoration: underline; }
+  .hint { font-size: 0.75rem; color: #777; margin-top: 6px; line-height: 1.4; }
+
+  ::-webkit-scrollbar { width: 6px; }
+  ::-webkit-scrollbar-track { background: #1a1a2e; }
+  ::-webkit-scrollbar-thumb { background: #444; border-radius: 3px; }
+</style>
+</head>
+<body>
+
+<h1>Cloudflare Tunnel Setup</h1>
+<p class="subtitle">Connects this machine's tunnel to the shared Whacky Hub backend. Complete each step; the Hub daemon takes over once setup is saved.</p>
+
+<div id="steps-container"></div>
+
+<script>
+const api = window.whackyHub;
+const DEFAULT_D1_NAME = 'whacky-hub-tunnel';
+
+const state = {
+  tunnelUuid: null,
+  tunnelName: null,
+  credentialsFile: null,
+  d1Id: null,
+  workerDeployed: false,
+  workerName: null,
+  workerHash: null,
+  workerHubHostname: null,
+  zoneId: null,
+  zoneName: null,
+};
+let ctx = null;
+
+const steps = [
+  {
+    id: 'cf-verify',
+    title: 'Verify cloudflared',
+    desc: 'cloudflared connects this machine to Cloudflare. Whacky Hub normally bundles it; if it is missing, this step installs it with winget.',
+    action: 'Check cloudflared',
+    autoSkip: async () => (await api.getTunnelSetupContext()).cloudflared.found,
+    validate: async () => (await api.getTunnelSetupContext()).cloudflared.found,
+    execute: async (setOutput, setStatus) => {
+      setStatus('running');
+      let info = await api.getTunnelSetupContext();
+      if (!info.cloudflared.found) {
+        setOutput('cloudflared was not found. Installing with winget...');
+        const install = await api.runShellCommand('winget install cloudflare.cloudflared --accept-package-agreements --accept-source-agreements');
+        const out = ((install.stdout || '') + '\n' + (install.stderr || '')).trim();
+        info = await api.getTunnelSetupContext();
+        if (!info.cloudflared.found) {
+          setOutput('cloudflared is still not available.\n\n' + out + '\n\nInstall it manually: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/');
+          setStatus('failed');
+          return false;
+        }
+      }
+      setOutput('cloudflared ready.\n  ' + info.cloudflared.path + '\n  ' + (info.cloudflared.version || 'version unavailable'));
+      setStatus('completed');
+      return true;
+    }
+  },
+  {
+    id: 'cf-login',
+    title: 'Log in to Cloudflare',
+    desc: 'This opens your browser to authorize cloudflared. Select the Cloudflare account and domain you use for Whacky Hub.',
+    action: 'Log in to Cloudflare',
+    autoSkip: async () => (await api.getTunnelSetupContext()).certExists,
+    validate: async () => (await api.getTunnelSetupContext()).certExists,
+    execute: async (setOutput, setStatus) => {
+      setStatus('running');
+      setOutput('Opening Cloudflare login in your browser...\nComplete the authorization there; this step waits until the certificate is written.');
+      const result = await api.runCloudflaredCommand(['tunnel', 'login'], 300000);
+      const out = ((result.stdout || '') + '\n' + (result.stderr || '')).trim();
+      const info = await api.getTunnelSetupContext();
+      if (!info.certExists) {
+        setOutput('Login did not produce a certificate.\n\n' + out);
+        setStatus('failed');
+        return false;
+      }
+      setOutput('Logged in. Certificate: ' + info.certPath + (out ? '\n\n' + out : ''));
+      setStatus('completed');
+      return true;
+    }
+  },
+  {
+    id: 'cf-names',
+    title: 'Domain & names',
+    desc: 'The tunnel hostname points at the active game on this machine. The hub hostname is where the public Worker serves the join page.',
+    inputs: [
+      { label: 'Domain', placeholder: 'example.com', id: 'domain-input' },
+      { label: 'Tunnel name', placeholder: 'whacky-hub', id: 'tunnel-name' },
+      { label: 'Tunnel hostname', placeholder: 'tunnel.example.com', id: 'tunnel-hostname' },
+      { label: 'Hub hostname', placeholder: 'example.com', id: 'hub-hostname-input' },
+      { label: 'Worker name', placeholder: 'whacky-hub', id: 'worker-name-input' }
+    ]
+  },
+  {
+    id: 'cf-create',
+    title: 'Create or reuse tunnel',
+    desc: 'Reuses an existing tunnel with this name when possible. The tunnel credentials stay in your user profile; the Hub daemon points them at whichever game is active.',
+    action: 'Create / Reuse Tunnel',
+    extra: '<div class="cmd-actions" style="margin-top:10px"><button class="btn-danger" onclick="deleteTunnel()">Delete & recreate</button></div>',
+    validate: async () => !!state.tunnelUuid && state.tunnelName === readNames().name && (await api.checkFileExists(state.credentialsFile)).exists,
+    execute: async (setOutput, setStatus) => {
+      const names = readNames();
+      if (!names.name) {
+        setOutput('Enter a tunnel name in the previous step.');
+        setStatus('failed');
+        return false;
+      }
+      setStatus('running');
+      setOutput('Listing existing tunnels...');
+      const list = await api.runCloudflaredCommand(['tunnel', 'list', '--output', 'json']);
+      if (!list.ok) {
+        setOutput('Could not list tunnels. Make sure you are logged in.\n\n' + ((list.stdout || '') + '\n' + (list.stderr || '')).trim());
+        setStatus('failed');
+        return false;
+      }
+
+      let tunnels = parseTunnelList(list.stdout);
+      let tunnel = tunnels.find(t => t.name === names.name);
+
+      if (!tunnel) {
+        setOutput('Creating tunnel "' + names.name + '"...');
+        const create = await api.runCloudflaredCommand(['tunnel', 'create', names.name]);
+        const out = ((create.stdout || '') + '\n' + (create.stderr || '')).trim();
+        if (!create.ok && !/already exists/i.test(out)) {
+          setOutput('Could not create tunnel.\n\n' + out);
+          setStatus('failed');
+          return false;
+        }
+        const match = out.match(/with id ([a-f0-9-]+)/i);
+        if (match) {
+          tunnel = { id: match[1], name: names.name };
+        } else {
+          const relist = await api.runCloudflaredCommand(['tunnel', 'list', '--output', 'json']);
+          tunnels = parseTunnelList(relist.stdout);
+          tunnel = tunnels.find(t => t.name === names.name);
+        }
+      }
+
+      if (!tunnel || !tunnel.id) {
+        setOutput('Tunnel "' + names.name + '" was not found after create. Try Delete & recreate.');
+        setStatus('failed');
+        return false;
+      }
+
+      state.tunnelUuid = tunnel.id;
+      state.tunnelName = names.name;
+      state.credentialsFile = ctx.homeDir + '\\.cloudflared\\' + tunnel.id + '.json';
+
+      const creds = await api.checkFileExists(state.credentialsFile);
+      if (!creds.exists) {
+        setOutput('Tunnel "' + names.name + '" exists with id ' + tunnel.id + ', but its credentials file is missing:\n  ' + state.credentialsFile + '\n\nIf this tunnel was created on another machine, copy its <uuid>.json here. Otherwise use Delete & recreate to generate fresh credentials (this disconnects any host still using the old tunnel).');
+        setStatus('failed');
+        return false;
+      }
+
+      setOutput('Tunnel ready.\n  Name: ' + state.tunnelName + '\n  UUID: ' + state.tunnelUuid + '\n  Credentials: ' + state.credentialsFile);
+      setStatus('completed');
+      return true;
+    }
+  },
+  {
+    id: 'cf-auth',
+    title: 'API token & Account ID',
+    desc: 'Used for Worker deployment, DNS, and D1 provisioning. Create a token with:<br>&nbsp;&nbsp;Account / Workers Scripts: Edit<br>&nbsp;&nbsp;Account / D1: Edit<br>&nbsp;&nbsp;Zone / Workers Routes: Read<br>&nbsp;&nbsp;Zone / DNS: Edit<br>&nbsp;&nbsp;Zone / Zone: Read<br><a class="link" href="#" onclick="openExternal(\'https://dash.cloudflare.com/profile/api-tokens\');return false">Open Cloudflare Dashboard</a>',
+    inputs: [
+      { label: 'Account ID', placeholder: 'abc123...', id: 'account-id' },
+      { label: 'API Token', placeholder: 'cfut_...', id: 'api-token' }
+    ],
+    validate: async () => {
+      const accountId = val('account-id');
+      const apiToken = val('api-token');
+      if (!accountId || !apiToken) return false;
+      try {
+        const r = await api.cfApiGet(accountId, apiToken, 'accounts/' + accountId + '/d1/database');
+        return !!r.success;
+      } catch { return false; }
+    }
+  },
+  {
+    id: 'cf-dns',
+    title: 'Route DNS',
+    desc: 'Points the tunnel hostname at this tunnel. The shared Worker uses that hostname to reach whichever game is active.',
+    action: 'Route DNS',
+    validate: async () => {
+      const accountId = val('account-id');
+      const apiToken = val('api-token');
+      const hostname = readNames().hostname;
+      if (!state.tunnelUuid || !accountId || !apiToken || !hostname) return false;
+      try {
+        const zoneId = await findZoneId(accountId, apiToken, readNames().domain);
+        if (!zoneId) return false;
+        const r = await api.cfApiGet(accountId, apiToken, 'zones/' + zoneId + '/dns_records?name=' + encodeURIComponent(hostname));
+        const record = (r.result || []).find(rec => rec.type === 'CNAME');
+        return !!record && String(record.content).startsWith(state.tunnelUuid + '.cfargotunnel.com');
+      } catch { return false; }
+    },
+    execute: async (setOutput, setStatus) => {
+      const names = readNames();
+      const accountId = val('account-id');
+      const apiToken = val('api-token');
+
+      if (!state.tunnelUuid || !state.tunnelName) {
+        setOutput('Create or reuse the tunnel first (step 4).');
+        setStatus('failed');
+        return false;
+      }
+      if (!accountId || !apiToken) {
+        setOutput('Enter your Account ID and API token first (step 5).');
+        setStatus('failed');
+        return false;
+      }
+      if (!names.domain || !names.hostname) {
+        setOutput('Enter the domain and tunnel hostname first (step 3).');
+        setStatus('failed');
+        return false;
+      }
+      if (names.hostname === names.domain || !names.hostname.endsWith('.' + names.domain)) {
+        setOutput('Tunnel hostname must be a subdomain of ' + names.domain + ', e.g. tunnel.' + names.domain);
+        setStatus('failed');
+        return false;
+      }
+
+      setStatus('running');
+      try {
+        setOutput('Checking domain "' + names.domain + '"...');
+        const zoneId = await findZoneId(accountId, apiToken, names.domain);
+        if (!zoneId) {
+          setOutput('Domain "' + names.domain + '" was not found in this Cloudflare account. Add it at dash.cloudflare.com first.');
+          setStatus('failed');
+          return false;
+        }
+
+        setOutput('Checking for stale DNS records for ' + names.hostname + '...');
+        const dnsRes = await api.cfApiGet(accountId, apiToken, 'zones/' + zoneId + '/dns_records?name=' + encodeURIComponent(names.hostname));
+        const records = dnsRes.result || [];
+        const stale = records.filter(r => ['A', 'AAAA', 'CNAME'].includes(r.type));
+        for (const rec of stale) {
+          setOutput('Removing stale ' + rec.type + ' record ' + rec.name + '...');
+          const del = await api.cfApiDelete(accountId, apiToken, 'zones/' + zoneId + '/dns_records/' + rec.id);
+          if (!del.success) {
+            setOutput('Warning: could not delete ' + rec.type + ' record: ' + JSON.stringify(del.errors || del));
+          }
+        }
+
+        setOutput('Routing ' + names.hostname + ' to tunnel "' + state.tunnelName + '"...');
+        const result = await api.runCloudflaredCommand(['tunnel', 'route', 'dns', '--overwrite-dns', state.tunnelName, names.hostname]);
+        const out = ((result.stdout || '') + '\n' + (result.stderr || '')).trim();
+        if (!result.ok) {
+          setOutput('DNS routing failed.\n\n' + out);
+          setStatus('failed');
+          return false;
+        }
+        setOutput('DNS routed: https://' + names.hostname + '\n\n' + (out || 'Done.'));
+        setStatus('completed');
+        return true;
+      } catch (e) {
+        setOutput('Error: ' + e.message);
+        setStatus('failed');
+        return false;
+      }
+    }
+  },
+  {
+    id: 'cf-d1',
+    title: 'Shared D1 database',
+    desc: 'Finds or creates the shared "whacky-hub-tunnel" database, ensures the tunnel_config table exists, and records the canonical domain.',
+    action: 'Create / Find D1 Database',
+    execute: async (setOutput, setStatus) => {
+      const accountId = val('account-id');
+      const apiToken = val('api-token');
+      const names = readNames();
+      if (!accountId || !apiToken) {
+        setOutput('Enter your Account ID and API token first (step 5).');
+        setStatus('failed');
+        return false;
+      }
+      setStatus('running');
+      try {
+        setOutput('Looking for database "whacky-hub-tunnel"...');
+        const list = await api.cfApiGet(accountId, apiToken, 'accounts/' + accountId + '/d1/database');
+        let db = (list.result || []).find(d =>
+          d.name === 'whacky-hub-tunnel' ||
+          (ctx.config.D1DatabaseId && d.uuid === ctx.config.D1DatabaseId)
+        );
+
+        if (!db) {
+          setOutput('Creating database "whacky-hub-tunnel"...');
+          const created = await api.cfApiPost(accountId, apiToken, 'accounts/' + accountId + '/d1/database', { name: 'whacky-hub-tunnel' });
+          if (created.success && created.result) db = created.result;
+        }
+
+        if (!db || !db.uuid) {
+          setOutput('Could not create or find the D1 database.');
+          setStatus('failed');
+          return false;
+        }
+
+        state.d1Id = db.uuid;
+        setOutput('D1 database ready: ' + db.uuid + '\nCreating tunnel_config table...');
+        const table = await api.cfApiPost(accountId, apiToken, 'accounts/' + accountId + '/d1/database/' + db.uuid + '/query', {
+          sql: 'CREATE TABLE IF NOT EXISTS tunnel_config (key TEXT PRIMARY KEY, value TEXT)'
+        });
+        if (!table.success) {
+          setOutput('Could not create table: ' + JSON.stringify(table.errors || table));
+          setStatus('failed');
+          return false;
+        }
+
+        if (names.domain) {
+          setOutput('D1 ready: ' + db.uuid + '\nWriting canonical domain...');
+          const seed = await api.cfApiPost(accountId, apiToken, 'accounts/' + accountId + '/d1/database/' + db.uuid + '/query', {
+            sql: "INSERT INTO tunnel_config (key, value) VALUES ('domain', ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+            params: [names.domain]
+          });
+          if (!seed.success) {
+            setOutput('D1 ready, but writing domain failed: ' + JSON.stringify(seed.errors || seed));
+            setStatus('failed');
+            return false;
+          }
+        }
+
+        setOutput('D1 ready.\n  Database: ' + db.uuid + '\n  Table: tunnel_config\n  Domain: ' + (names.domain || '(unchanged)'));
+        setStatus('completed');
+        return true;
+      } catch (e) {
+        setOutput('Error: ' + e.message);
+        setStatus('failed');
+        return false;
+      }
+    }
+  },
+  {
+    id: 'cf-worker',
+    title: 'Deploy hub Worker',
+    desc: 'Uploads the bundled Worker, binds the D1 database, and attaches the hub hostname as a Cloudflare Workers custom domain (or reuses an existing route). Redeploy after a Whacky Hub update that changes the Worker.',
+    action: 'Deploy Worker',
+    validate: async () => {
+      const info = await api.getTunnelSetupContext();
+      const worker = info.worker || {};
+      const names = readNames();
+      return !!worker.deployed &&
+        !worker.updateAvailable &&
+        worker.workerName === names.workerName &&
+        worker.hubHostname === names.hubHostname;
+    },
+    execute: async (setOutput, setStatus) => {
+      const names = readNames();
+      const accountId = val('account-id');
+      const apiToken = val('api-token');
+
+      if (!state.d1Id) {
+        setOutput('No D1 database selected. Complete the D1 step first.');
+        setStatus('failed');
+        return false;
+      }
+      if (!accountId || !apiToken) {
+        setOutput('Enter your Account ID and API token first.');
+        setStatus('failed');
+        return false;
+      }
+      if (!names.hubHostname) {
+        setOutput('Enter a hub hostname in the Domain & names step.');
+        setStatus('failed');
+        return false;
+      }
+      if (names.hubHostname !== names.domain && !names.hubHostname.endsWith('.' + names.domain)) {
+        setOutput('Hub hostname must be ' + names.domain + ' or a subdomain of it, e.g. play.' + names.domain);
+        setStatus('failed');
+        return false;
+      }
+      if (names.hubHostname === names.hostname) {
+        setOutput('The hub hostname must differ from the tunnel hostname. The tunnel hostname is already routed to cloudflared.');
+        setStatus('failed');
+        return false;
+      }
+      if (!/^[a-z0-9-]+$/.test(names.workerName)) {
+        setOutput('Worker name may only contain lowercase letters, numbers, and hyphens.');
+        setStatus('failed');
+        return false;
+      }
+
+      setStatus('running');
+      setOutput('Deploying Worker "' + names.workerName + '" to https://' + names.hubHostname + '...');
+      try {
+        const result = await api.deployWorker({
+          accountId,
+          apiToken,
+          d1DatabaseId: state.d1Id,
+          hubHostname: names.hubHostname,
+          workerName: names.workerName,
+        });
+        if (!result || !result.ok) {
+          const lines = [(result && result.error) || 'Worker deployment failed.'];
+          if (result && result.details) {
+            const details = Array.isArray(result.details)
+              ? result.details.map((item) => item.message || String(item)).join('\n')
+              : JSON.stringify(result.details);
+            lines.push('', details);
+          }
+          if (result && result.hint) lines.push('', result.hint);
+          setOutput(lines.join('\n'));
+          setStatus('failed');
+          return false;
+        }
+
+        state.workerDeployed = true;
+        state.workerName = result.scriptName;
+        state.workerHash = result.workerHash;
+        state.workerHubHostname = result.hubHostname;
+        state.zoneId = result.zoneId;
+        state.zoneName = result.zoneName;
+
+        // An existing route may select a different script name; keep the form in sync.
+        const workerNameEl = document.getElementById('worker-name-input');
+        if (workerNameEl) workerNameEl.value = result.scriptName;
+        const hubHostnameEl = document.getElementById('hub-hostname-input');
+        if (hubHostnameEl) hubHostnameEl.value = result.hubHostname;
+
+        setOutput('Worker deployed.\n\n  Worker: ' + result.scriptName + '\n  Hub: https://' + result.hubHostname + '\n  Mode: ' + result.mode + '\n  D1: ' + state.d1Id + '\n  Hash: ' + result.workerHash);
+        setStatus('completed');
+        return true;
+      } catch (e) {
+        setOutput('Error: ' + e.message);
+        setStatus('failed');
+        return false;
+      }
+    }
+  },
+  {
+    id: 'cf-finish',
+    title: 'Save & start tunnel',
+    desc: 'Writes cloudflare-config.json to the Whacky Hub user-data folder, restarts the tunnel daemon, and verifies it is reachable.',
+    action: 'Save & Start Tunnel',
+    execute: async (setOutput, setStatus) => {
+      const names = readNames();
+      const accountId = val('account-id');
+      const apiToken = val('api-token');
+
+      setStatus('running');
+      if (!state.tunnelUuid) {
+        setOutput('No tunnel selected. Complete step 4 first.');
+        setStatus('failed');
+        return false;
+      }
+      if (!state.d1Id) {
+        setOutput('No D1 database selected. Complete step 7 first.');
+        setStatus('failed');
+        return false;
+      }
+      if (!state.credentialsFile || !(await api.checkFileExists(state.credentialsFile)).exists) {
+        setOutput('Tunnel credentials file is missing:\n  ' + (state.credentialsFile || '(unknown)'));
+        setStatus('failed');
+        return false;
+      }
+      if (!names.domain || !names.hostname) {
+        setOutput('Domain and tunnel hostname are required.');
+        setStatus('failed');
+        return false;
+      }
+
+      const config = {
+        AccountId: accountId,
+        ApiToken: apiToken,
+        D1DatabaseId: state.d1Id,
+        Domain: names.domain,
+        HubHostname: names.hubHostname,
+        WorkerName: state.workerName || undefined,
+        WorkerHash: state.workerHash || undefined,
+        ZoneId: state.zoneId || undefined,
+        ZoneName: state.zoneName || undefined,
+        TunnelName: state.tunnelName,
+        TunnelUUID: state.tunnelUuid,
+        TunnelHostname: names.hostname,
+        CredentialsFile: state.credentialsFile
+      };
+
+      setOutput('Saving cloudflare-config.json...');
+      const saved = await api.saveCloudflareConfig(config);
+      if (!saved.ok) {
+        setOutput('Could not save config: ' + (saved.error || 'unknown error'));
+        setStatus('failed');
+        return false;
+      }
+
+      setOutput('Restarting tunnel daemon...');
+      const restarted = await api.restartTunnelDaemon();
+      if (!restarted.running) {
+        setOutput('Config saved to ' + saved.path + ', but the tunnel daemon did not become reachable.\n\n' + (restarted.error || 'Check the daemon logs, then restart Whacky Hub.'));
+        setStatus('failed');
+        return false;
+      }
+
+      await api.finishTunnelSetup({
+        domain: names.domain,
+        tunnelHostname: names.hostname,
+        tunnelName: state.tunnelName,
+        tunnelUuid: state.tunnelUuid,
+        configPath: saved.path
+      });
+
+      setOutput('Setup complete.\n\n  Config: ' + saved.path + '\n  Tunnel: ' + state.tunnelName + '\n  Hostname: https://' + names.hostname + '\n  Daemon: running\n\nThe tunnel connects when you start a game from Whacky Hub. Closing this window...');
+      setStatus('completed');
+      setTimeout(() => window.close(), 1500);
+      return true;
+    }
+  }
+];
+
+function val(id) {
+  const el = document.getElementById(id);
+  return el ? el.value.trim() : '';
+}
+
+function readNames() {
+  const domain = val('domain-input').replace(/^https?:\/\//i, '').replace(/\/.*$/, '').toLowerCase();
+  const name = val('tunnel-name').toLowerCase();
+  const hostname = val('tunnel-hostname').replace(/^https?:\/\//i, '').replace(/\/.*$/, '').toLowerCase();
+  const hubHostname = val('hub-hostname-input').replace(/^https?:\/\//i, '').replace(/\/.*$/, '').toLowerCase();
+  const workerName = val('worker-name-input').toLowerCase();
+  return { domain, name, hostname, hubHostname, workerName };
+}
+
+function parseTunnelList(stdout) {
+  const text = String(stdout || '').trim();
+  if (!text) return [];
+  try {
+    const start = text.indexOf('[');
+    const end = text.lastIndexOf(']');
+    if (start >= 0 && end > start) {
+      const parsed = JSON.parse(text.slice(start, end + 1));
+      return Array.isArray(parsed) ? parsed : [];
+    }
+  } catch {}
+  return [];
+}
+
+async function findZoneId(accountId, apiToken, domain) {
+  if (!domain) return null;
+  const res = await api.cfApiGet(accountId, apiToken, 'zones?name=' + encodeURIComponent(domain));
+  const zone = (res.result || [])[0];
+  return zone ? zone.id : null;
+}
+
+function openExternal(url) {
+  api.openExternal(url);
+}
+
+function renderSteps() {
+  const container = document.getElementById('steps-container');
+  container.innerHTML = steps.map((s, i) => {
+    const inputs = s.inputs || (s.input ? [s.input] : null);
+    let body = '<p class="desc">' + s.desc + '</p>';
+
+    if (inputs) {
+      body += '<div class="input-row">';
+      inputs.forEach(inp => {
+        body += '<div style="flex:1"><div class="input-label">' + inp.label + '</div>' +
+          '<input id="' + inp.id + '" class="input" type="' + (inp.id.includes('token') ? 'password' : 'text') + '" placeholder="' + inp.placeholder + '" oninput="checkInputStep(' + i + ')"></div>';
+      });
+      if (s.validate) {
+        body += '<button class="btn-primary" id="verify-btn-' + i + '" onclick="verifyInputStep(' + i + ')" disabled>Test Connection</button>';
+      }
+      body += '</div>';
+    } else if (s.action) {
+      body += '<button class="btn-primary" id="run-btn-' + i + '" onclick="runAction(' + i + ')">' + s.action + '</button>';
+    }
+
+    if (s.extra) body += s.extra;
+    body += '<div class="output-box" id="output-' + i + '"></div>';
+
+    const cls = i === 0 ? 'step open' : 'step';
+    return '<div class="' + cls + '" id="step-' + i + '">' +
+      '<div class="step-header" onclick="toggleStep(' + i + ')">' +
+        '<div class="step-num">' + (i + 1) + '</div>' +
+        '<div class="step-title">' + s.title + '</div>' +
+        '<div class="step-status" id="status-' + i + '">' + (i === 0 ? '' : 'Pending') + '</div>' +
+      '</div>' +
+      '<div class="step-body">' + body + '</div>' +
+    '</div>';
+  }).join('');
+}
+
+function toggleStep(i) {
+  document.getElementById('step-' + i).classList.toggle('open');
+}
+
+function setStepState(i, stateName) {
+  const el = document.getElementById('step-' + i);
+  el.classList.remove('completed', 'running', 'failed');
+  if (stateName) el.classList.add(stateName);
+  const labels = { completed: 'Done', running: 'Running...', failed: 'Failed' };
+  document.getElementById('status-' + i).textContent = labels[stateName] || 'Pending';
+}
+
+async function runAction(i) {
+  const s = steps[i];
+  if (!s.execute) return;
+  const outputEl = document.getElementById('output-' + i);
+  const runBtn = document.getElementById('run-btn-' + i);
+  if (runBtn) runBtn.disabled = true;
+  outputEl.classList.add('visible');
+  outputEl.classList.remove('ok', 'err');
+
+  try {
+    if (s.validate && await s.validate()) {
+      setStepState(i, 'completed');
+      advanceTo(i + 1);
+      return;
+    }
+  } catch {}
+
+  let ok = false;
+  try {
+    ok = await s.execute(
+      (text) => { outputEl.textContent = text; },
+      (st) => { setStepState(i, st); if (st === 'failed') outputEl.classList.add('err'); }
+    );
+  } catch (e) {
+    outputEl.textContent += '\nUnexpected error: ' + (e.message || e);
+    outputEl.classList.add('err');
+    setStepState(i, 'failed');
+  }
+
+  if (ok) {
+    outputEl.classList.add('ok');
+    setStepState(i, 'completed');
+    advanceToNextIncomplete(i + 1);
+  }
+  if (runBtn) runBtn.disabled = false;
+}
+
+function advanceToNextIncomplete(from) {
+  for (let j = from; j < steps.length; j++) {
+    const el = document.getElementById('step-' + j);
+    if (el && !el.classList.contains('completed')) {
+      advanceTo(j);
+      return;
+    }
+  }
+}
+
+function advanceTo(i) {
+  if (i >= steps.length) return;
+  const el = document.getElementById('step-' + i);
+  el.classList.add('open');
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+}
+
+function checkInputStep(i) {
+  const s = steps[i];
+  const inputs = s.inputs || (s.input ? [s.input] : []);
+  const allFilled = inputs.every(inp => val(inp.id).length > 0);
+  const verifyBtn = document.getElementById('verify-btn-' + i);
+  if (verifyBtn) {
+    verifyBtn.disabled = !allFilled;
+    return;
+  }
+  if (!allFilled) return;
+  setStepState(i, 'completed');
+  advanceTo(i + 1);
+}
+
+async function verifyInputStep(i) {
+  const s = steps[i];
+  if (!s.validate) return;
+  const btn = document.getElementById('verify-btn-' + i);
+  btn.disabled = true;
+  setStepState(i, 'running');
+  try {
+    const ok = await s.validate();
+    if (ok) {
+      setStepState(i, 'completed');
+      advanceToNextIncomplete(i + 1);
+    } else {
+      setStepState(i, 'failed');
+    }
+  } catch {
+    setStepState(i, 'failed');
+  }
+  btn.disabled = false;
+}
+
+async function deleteTunnel() {
+  const name = readNames().name;
+  if (!name) return;
+  if (!confirm('Delete tunnel "' + name + '" from Cloudflare?\n\nAny running connector using it will disconnect.')) return;
+  const outputEl = document.getElementById('output-3');
+  outputEl.classList.add('visible');
+  outputEl.classList.remove('ok');
+  outputEl.textContent = 'Deleting tunnel "' + name + '"...';
+  const result = await api.runCloudflaredCommand(['tunnel', 'delete', '-f', name]);
+  const out = ((result.stdout || '') + '\n' + (result.stderr || '')).trim();
+  state.tunnelUuid = null;
+  state.tunnelName = null;
+  state.credentialsFile = null;
+  setStepState(3, result.ok ? null : 'failed');
+  outputEl.textContent = out || (result.ok ? 'Tunnel deleted.' : 'Delete failed.');
+  outputEl.classList.add(result.ok ? 'ok' : 'err');
+}
+
+async function prefill() {
+  const domain = ctx.config.Domain || 'example.com';
+  document.getElementById('domain-input').value = domain;
+  document.getElementById('tunnel-name').value = ctx.config.TunnelName || 'whacky-hub';
+  document.getElementById('tunnel-hostname').value = ctx.config.TunnelHostname || ('tunnel.' + domain);
+  document.getElementById('hub-hostname-input').value = ctx.config.HubHostname || domain;
+  document.getElementById('worker-name-input').value = ctx.config.WorkerName || 'whacky-hub';
+  document.getElementById('account-id').value = ctx.config.AccountId || '';
+  document.getElementById('api-token').value = ctx.config.ApiToken || '';
+  state.d1Id = ctx.config.D1DatabaseId || null;
+  state.workerDeployed = !!(ctx.worker && ctx.worker.deployed);
+  state.workerName = ctx.config.WorkerName || null;
+  state.workerHash = ctx.config.WorkerHash || null;
+  state.zoneId = ctx.config.ZoneId || null;
+  state.zoneName = ctx.config.ZoneName || null;
+
+  let hostTouched = false;
+  let hubTouched = false;
+  const hostEl = document.getElementById('tunnel-hostname');
+  const hubEl = document.getElementById('hub-hostname-input');
+  const domainEl = document.getElementById('domain-input');
+  hostEl.addEventListener('input', () => { hostTouched = true; });
+  hubEl.addEventListener('input', () => { hubTouched = true; });
+  domainEl.addEventListener('input', () => {
+    const d = domainEl.value.trim().replace(/^https?:\/\//i, '').replace(/\/.*$/, '').toLowerCase();
+    if (!hostTouched) hostEl.value = d ? 'tunnel.' + d : '';
+    if (!hubTouched) hubEl.value = d;
+    checkInputStep(2);
+  });
+}
+
+async function hydrateExistingTunnel() {
+  if (!ctx.certExists) return;
+  try {
+    const names = readNames();
+    const list = await api.runCloudflaredCommand(['tunnel', 'list', '--output', 'json'], 20000);
+    if (!list.ok) return;
+    const tunnel = parseTunnelList(list.stdout).find(t => t.name === names.name);
+    if (!tunnel || !tunnel.id) return;
+    const creds = ctx.homeDir + '\\.cloudflared\\' + tunnel.id + '.json';
+    const check = await api.checkFileExists(creds);
+    if (!check.exists) return;
+    state.tunnelUuid = tunnel.id;
+    state.tunnelName = names.name;
+    state.credentialsFile = creds;
+    const outputEl = document.getElementById('output-3');
+    outputEl.classList.add('visible', 'ok');
+    outputEl.textContent = 'Found existing tunnel.\n  Name: ' + tunnel.name + '\n  UUID: ' + tunnel.id + '\n  Credentials: ' + creds;
+    setStepState(3, 'completed');
+  } catch {}
+}
+
+function openFirstIncomplete() {
+  for (let i = 0; i < steps.length; i++) {
+    const el = document.getElementById('step-' + i);
+    if (el && !el.classList.contains('completed')) {
+      advanceTo(i);
+      return;
+    }
+  }
+}
+
+async function boot() {
+  try {
+    ctx = await api.getTunnelSetupContext();
+  } catch (e) {
+    document.getElementById('steps-container').innerHTML = '<p class="desc" style="color:#f88">Could not read Hub setup state: ' + e.message + '</p>';
+    return;
+  }
+
+  renderSteps();
+  await prefill();
+
+  if (ctx.cloudflared.found) {
+    setStepState(0, 'completed');
+    document.getElementById('output-0').classList.add('visible');
+    document.getElementById('output-0').textContent = 'cloudflared ready.\n  ' + ctx.cloudflared.path + '\n  ' + (ctx.cloudflared.version || 'version unavailable');
+  }
+
+  if (ctx.certExists) {
+    setStepState(1, 'completed');
+    const el = document.getElementById('output-1');
+    el.classList.add('visible');
+    el.textContent = 'Already logged in.\n  Certificate: ' + ctx.certPath;
+  }
+
+  const namesFilled = ['domain-input', 'tunnel-name', 'tunnel-hostname', 'hub-hostname-input', 'worker-name-input'].every(id => val(id).length > 0);
+  if (namesFilled) setStepState(2, 'completed');
+  checkInputStep(4);
+  await hydrateExistingTunnel();
+
+  const workerStep = steps.findIndex((step) => step.id === 'cf-worker');
+  if (workerStep >= 0 && state.workerDeployed && ctx.worker && !ctx.worker.updateAvailable) {
+    setStepState(workerStep, 'completed');
+    const workerOutput = document.getElementById('output-' + workerStep);
+    if (workerOutput) {
+      workerOutput.classList.add('visible', 'ok');
+      workerOutput.textContent = 'Worker already deployed.\n  Worker: ' + state.workerName + '\n  Hub: https://' + (state.workerHubHostname || ctx.config.HubHostname || ctx.config.Domain) + '\n  Hash: ' + state.workerHash;
+    }
+  }
+
+  openFirstIncomplete();
+}
+
+boot();
+</script>
+</body>
+</html>
