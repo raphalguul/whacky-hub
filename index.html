@@ -60,6 +60,38 @@
       color: #fff;
     }
 
+    .shutdown-btn {
+      position: absolute;
+      top: 0;
+      right: 50px;
+      height: 40px;
+      padding: 0 12px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      border: 1px solid rgba(248, 113, 113, 0.4);
+      border-radius: 8px;
+      background: rgba(248, 113, 113, 0.12);
+      color: #fca5a5;
+      font-size: 0.85rem;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .shutdown-btn:hover:not(:disabled) {
+      background: rgba(248, 113, 113, 0.25);
+      color: #fff;
+    }
+
+    .shutdown-btn:disabled {
+      opacity: 0.6;
+      cursor: default;
+    }
+
+    .shutdown-icon {
+      flex: none;
+    }
+
     .status-bar {
       background: rgba(255, 255, 255, 0.1);
       border-radius: 8px;
@@ -499,6 +531,13 @@
   <div class="container">
     <header>
       <h1>Whacky Hub</h1>
+      <button class="shutdown-btn" id="btn-shutdown" title="Stop all games and the tunnel, then quit" aria-label="Shut down Whacky Hub">
+        <svg class="shutdown-icon" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+          <path d="M18.36 6.64a9 9 0 1 1-12.73 0"></path>
+          <line x1="12" y1="2" x2="12" y2="12"></line>
+        </svg>
+        <span id="shutdown-label">Shutdown</span>
+      </button>
       <button class="settings-btn" id="btn-open-settings" title="Settings" aria-label="Settings">&#9881;</button>
     </header>
 
@@ -677,6 +716,7 @@
     const errorUntil = {};
     let currentSettingsGame = null;
     let tunnelStatus = null;
+    let shuttingDown = false;
 
     // Tile headline state is based on local configuration, not on whether a
     // game process has checked in with the tunnel daemon.
@@ -976,8 +1016,45 @@
       }
     }
 
+    // Stop everything, verify the hub ports are free, then quit the launcher.
+    async function shutdownHub() {
+      const button = document.getElementById('btn-shutdown');
+      const label = document.getElementById('shutdown-label');
+      if (shuttingDown || button.disabled) return;
+      const confirmed = window.confirm(
+        'Stop all games and the Cloudflare tunnel, free hub ports 3000, 3001 and 8787, then quit Whacky Hub?'
+      );
+      if (!confirmed) return;
+
+      shuttingDown = true;
+      button.disabled = true;
+      label.textContent = 'Shutting down…';
+      games.forEach(game => {
+        document.getElementById(`btn-start-${game}`).disabled = true;
+        document.getElementById(`btn-stop-${game}`).disabled = true;
+      });
+      try {
+        const result = await window.whackyHub.shutdownHub();
+        if (result && result.cancelled) {
+          // The user chose to keep the hub open after a port conflict.
+          shuttingDown = false;
+          button.disabled = false;
+          label.textContent = 'Shutdown';
+          await refreshTunnelStatus();
+        }
+      } catch (e) {
+        console.error('Error shutting down hub:', e);
+        window.alert(`Shutdown failed: ${e.message || e}`);
+        shuttingDown = false;
+        button.disabled = false;
+        label.textContent = 'Shutdown';
+        await refreshTunnelStatus();
+      }
+    }
+
     // Start game using the mode chosen on its tile
     async function startGame(gameId) {
+      if (shuttingDown) return;
       console.log(`[UI] Starting game: ${gameId}, mode: ${gameSettings[gameId]?.mode || 'code'}`);
       startingGames[gameId] = true;
       updateUI(tunnelStatus);
@@ -1017,6 +1094,7 @@
     // Refresh tunnel status and local readiness. Readiness is fetched even if
     // the daemon is unreachable, so a configured game still shows "Ready".
     async function refreshTunnelStatus() {
+      if (shuttingDown) return;
       let status = null;
       try {
         status = await window.whackyHub.getTunnelStatus();
@@ -1055,6 +1133,7 @@
 
     document.getElementById('btn-auto-detect').addEventListener('click', autoDetectPaths);
     document.getElementById('refresh-tunnel-btn').addEventListener('click', refreshTunnelStatus);
+    document.getElementById('btn-shutdown').addEventListener('click', shutdownHub);
     document.getElementById('btn-setup-tunnel').addEventListener('click', () => {
       window.whackyHub.openTunnelSetup();
     });

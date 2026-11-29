@@ -55,6 +55,7 @@ contextBridge.exposeInMainWorld('whackyHub', {
   },
   stopGame: (gameId) => ipcRenderer.invoke('stop-game', gameId),
   stopAllGames: () => ipcRenderer.invoke('stop-all-games'),
+  shutdownHub: () => ipcRenderer.invoke('shutdown-hub'),
 
   // File dialog - call through IPC
   showOpenDialog: (options) => ipcRenderer.invoke('show-open-dialog', options),

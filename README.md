@@ -53,7 +53,7 @@ The tunnel hostname and hub hostname must be different. The tunnel serves the ac
 - Choose a game and click **Start**.
 - Games are launched from the installed build by default. If you run from source code, set the code folder under that game’s **Settings** button.
 - Share the hub hostname with players. The hub switches them to whichever game is active.
-- Click **Stop** when finished.
+- Click **Stop** when finished, or **Shutdown** (top right) to stop all games and the tunnel, free the hub ports, and quit Whacky Hub. If another program is still holding a port, you can choose to quit anyway or keep the hub open.
 
 Game paths and Cloudflare credentials stay in `%APPDATA%\Whacky Hub`, not in the install folder.
 

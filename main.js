@@ -8,7 +8,8 @@ const fs = require('fs');
 const os = require('os');
 const crypto = require('crypto');
 
-const TUNNEL_DAEMON_URL = 'http://127.0.0.1:8787';
+const TUNNEL_DAEMON_PORT = 8787;
+const TUNNEL_DAEMON_URL = `http://127.0.0.1:${TUNNEL_DAEMON_PORT}`;
 const DEFAULT_WORKER_NAME = 'whacky-hub';
 const WORKER_COMPATIBILITY_DATE = '2026-11-29';
 const LEGACY_CONFIG_PATH = path.join(__dirname, 'game-paths.json');
@@ -35,6 +36,10 @@ const GAME_DETECTION_ALIASES = Object.fromEntries(
     ...(GAME_ICON_ALIASES[id] || []),
   ]])
 );
+const HUB_PORTS = [...new Set([
+  ...Object.values(GAME_ID_MAP).flatMap((game) => [game.port, game.hostPort]),
+  TUNNEL_DAEMON_PORT,
+])];
 
 let mainWindow = null;
 let tunnelDaemon = null;
@@ -43,6 +48,8 @@ let pendingTunnelSetup = null;
 let gameProcesses = {};
 let gameSettings = {};
 let startupComplete = false;
+let quitting = false;
+let shutdownInProgress = null;
 
 function configDir() {
   return app.getPath('userData');
@@ -834,6 +841,159 @@ async function waitForPortsFree(ports, timeoutMs = 10000) {
   return false;
 }
 
+function killPid(pid) {
+  if (!pid || pid === process.pid) return;
+  try {
+    if (process.platform === 'win32') {
+      spawn('taskkill', ['/PID', String(pid), '/T', '/F'], { windowsHide: true });
+    } else {
+      process.kill(pid, 'SIGTERM');
+    }
+  } catch (e) {
+    console.warn(`[SHUTDOWN] Could not kill PID ${pid}:`, e.message);
+  }
+}
+
+// Map each hub port to the PIDs listening on it. netstat is the only extra
+// process used here; if it is unavailable we still fall back to a user prompt.
+async function getPortListeners(ports) {
+  const listeners = {};
+  if (process.platform !== 'win32' || !ports.length) return listeners;
+  try {
+    const result = await runProcess('netstat', ['-ano', '-p', 'tcp'], { timeout: 10000 });
+    for (const line of (result.stdout || '').split(/\r?\n/)) {
+      const parts = line.trim().split(/\s+/);
+      if (parts[0] !== 'TCP' || parts[3] !== 'LISTENING') continue;
+      const separator = parts[1].lastIndexOf(':');
+      if (separator < 0) continue;
+      const port = Number(parts[1].slice(separator + 1));
+      const pid = Number(parts[4]);
+      if (!ports.includes(port) || !Number.isInteger(pid) || pid <= 0) continue;
+      if (!listeners[port]) listeners[port] = [];
+      if (!listeners[port].includes(pid)) listeners[port].push(pid);
+    }
+  } catch (e) {
+    console.warn('[SHUTDOWN] Could not inspect listening ports:', e.message);
+  }
+  return listeners;
+}
+
+// Only clean up processes that descended from processes the hub itself started.
+// An unrelated program holding one of these ports must never be killed silently.
+async function hubOwnedPids(rootPids, candidatePids) {
+  if (process.platform !== 'win32' || !rootPids.length || !candidatePids.length) return [];
+  const script = String.raw`$parents = @{}
+Get-CimInstance Win32_Process -ErrorAction SilentlyContinue | ForEach-Object { $parents[[int]$_.ProcessId] = [int]$_.ParentProcessId }
+$roots = @(${rootPids.join(',')})
+$candidates = @(${candidatePids.join(',')})
+$owned = @()
+foreach ($candidatePid in $candidates) {
+  $current = [int]$candidatePid
+  $seen = @{}
+  while ($current -and -not $seen.ContainsKey($current)) {
+    $seen[$current] = $true
+    if ($roots -contains $current) { $owned += [int]$candidatePid; break }
+    if (-not $parents.ContainsKey($current)) { break }
+    $current = [int]$parents[$current]
+  }
+}
+$owned | ConvertTo-Json -Compress`;
+  const result = await runProcess('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { timeout: 15000 });
+  if (!result.ok) return [];
+  try {
+    const parsed = JSON.parse((result.stdout || '').trim() || '[]');
+    const values = Array.isArray(parsed) ? parsed : [parsed];
+    return values.map(Number).filter((pid) => Number.isInteger(pid) && pid > 0);
+  } catch (e) {
+    console.warn('[SHUTDOWN] Could not identify hub-owned processes:', e.message);
+    return [];
+  }
+}
+
+async function getBlockedHubPorts(timeoutMs = 5000) {
+  const started = Date.now();
+  let blocked = [];
+  while (Date.now() - started < timeoutMs) {
+    const results = await Promise.all(HUB_PORTS.map(async (port) => ({ port, free: await isPortFree(port) })));
+    blocked = results.filter((result) => !result.free).map((result) => result.port);
+    if (!blocked.length) break;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  return blocked;
+}
+
+async function doShutdown({ allowPrompt = true } = {}) {
+  const rootPids = [
+    ...Object.values(gameProcesses).filter(Boolean).map((proc) => proc.pid),
+    tunnelDaemon && tunnelDaemon.pid,
+  ].filter((pid) => Number.isInteger(pid) && pid > 0);
+
+  // Snapshot listeners and parentage before killing anything: once a parent is
+  // gone we can no longer tell which leftover children belong to the hub.
+  const listenersBefore = await getPortListeners(HUB_PORTS);
+  const candidatePids = [...new Set(Object.values(listenersBefore).flat())];
+  const ownedPids = await hubOwnedPids(rootPids, candidatePids);
+
+  console.log('[SHUTDOWN] Stopping games and tunnel daemon...');
+  await stopAllGames();
+  await stopTunnelDaemon();
+
+  let blocked = await getBlockedHubPorts();
+  if (blocked.length && ownedPids.length) {
+    const leftover = [...new Set(Object.values(await getPortListeners(blocked)).flat())];
+    const toKill = ownedPids.filter((pid) => leftover.includes(pid));
+    if (toKill.length) {
+      console.log('[SHUTDOWN] Cleaning up leftover hub processes:', toKill.join(', '));
+      toKill.forEach(killPid);
+      blocked = await getBlockedHubPorts();
+    }
+  }
+
+  if (!blocked.length) {
+    console.log('[SHUTDOWN] All hub ports are free');
+    return { ok: true, portsFree: true, blockedPorts: [] };
+  }
+
+  console.warn('[SHUTDOWN] Ports still in use:', blocked.join(', '));
+  if (!allowPrompt) {
+    return { ok: false, portsFree: false, blockedPorts: blocked };
+  }
+
+  const listenersAfter = await getPortListeners(blocked);
+  const detail = blocked.map((port) => {
+    const pids = listenersAfter[port] || [];
+    return `Port ${port}${pids.length ? ` (PID ${pids.join(', ')})` : ''}`;
+  }).join('\n');
+
+  const { response } = await dialog.showMessageBox({
+    type: 'warning',
+    title: 'Whacky Hub ports still in use',
+    message: 'Some hub ports could not be freed.',
+    detail: `${detail}\n\nClose those programs manually, or quit Whacky Hub anyway.`,
+    buttons: ['Quit anyway', 'Keep hub open'],
+    defaultId: 1,
+    cancelId: 1,
+  });
+  if (response === 1) {
+    startTunnelDaemon();
+    return { ok: false, cancelled: true, portsFree: false, blockedPorts: blocked };
+  }
+  return { ok: true, portsFree: false, blockedPorts: blocked };
+}
+
+function performShutdown(options) {
+  if (!shutdownInProgress) {
+    shutdownInProgress = doShutdown(options).finally(() => { shutdownInProgress = null; });
+  }
+  return shutdownInProgress;
+}
+
+function requestQuit() {
+  if (quitting) return;
+  quitting = true;
+  app.quit();
+}
+
 // Start tunnel daemon
 function startTunnelDaemon() {
   if (tunnelDaemon) {
@@ -999,7 +1159,7 @@ async function clearActiveGameOnDaemon() {
     const data = '{}';
     const req = http.request({
       hostname: '127.0.0.1',
-      port: 8787,
+      port: TUNNEL_DAEMON_PORT,
       path: '/clear-active-game',
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Content-Length': data.length },
@@ -1441,6 +1601,12 @@ ipcMain.handle('stop-all-games', async (event) => {
   return { ok: true };
 });
 
+ipcMain.handle('shutdown-hub', async () => {
+  const result = await performShutdown({ allowPrompt: true });
+  if (!result.cancelled) requestQuit();
+  return result;
+});
+
 // Create window
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -1654,14 +1820,10 @@ app.on('activate', () => {
   }
 });
 
-let quitting = false;
 app.on('before-quit', (event) => {
   if (quitting) return;
-  quitting = true;
   event.preventDefault();
-  (async () => {
-    await stopAllGames();
-    await stopTunnelDaemon();
-    setTimeout(() => app.quit(), 200);
-  })();
+  performShutdown({ allowPrompt: false })
+    .catch((e) => console.error('[SHUTDOWN] Cleanup failed:', e))
+    .then(() => requestQuit());
 });
