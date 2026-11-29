@@ -1,8 +1,8 @@
-# Whacky Hub
+# WhackyHub
 
-Whacky Hub is a Windows launcher for hosting a few local multiplayer games online. It starts the game on your machine, opens a Cloudflare Tunnel, and gives friends a link to join through your public hub page.
+WhackyHub is a Windows launcher for hosting a few local multiplayer games online. It starts the game on your machine, opens a Cloudflare Tunnel, and gives friends a link to join through your public hub page.
 
-Only the **host** needs Whacky Hub. Players just open the hub link.
+Only the **host** needs WhackyHub. Players just open the hub link.
 
 ## Supported games
 
@@ -57,11 +57,11 @@ Game paths and Cloudflare credentials stay in `%APPDATA%\Whacky Hub`, not in the
 
 ## Updates
 
-Whacky Hub checks GitHub Releases on startup. You can install an update, skip that exact version until a newer one appears, or wait until next launch. You can also check manually under **Settings → Updates**.
+WhackyHub checks GitHub Releases on startup. You can install an update, skip that exact version until a newer one appears, or wait until next launch. You can also check manually under **Settings → Updates**.
 
 ## License
 
-Whacky Hub is free to use, modify, and share for non-commercial purposes.
+WhackyHub is free to use, modify, and share for non-commercial purposes.
 Commercial use is not permitted: you may not sell it, include it in a paid
 product or service, or publish it (or a modified version) on a paid storefront
 such as Steam. See `LICENSE` for the full terms.
