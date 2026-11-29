@@ -12,6 +12,10 @@ No. You can launch WhackySuite games standalone just fine. However, if you don't
 
 If you want to host games on a Cloudflare domain, you will need an account and a domain. The app can help you set it up so that your local server can tunnel to that domain. The app does not provide an account nor a domain.
 
+## Where can I try WhackySuite games?
+
+If you don't want to or can't host your own server or if you simply don't know anyone to play with, you can join us on the [SJB discord](https://discord.com/channels/@me/1441607512024420556/1530236730920407070) where we frequently play these games (and sometimes new versions or unreleased titles) at around 19:00 CET. Feel free to join us sometime.
+
 ## What is Build Launch Mode?
 
 If you have downloaded and installed a release build of a WhackySuite game, you can point WhackyHub to the executable file thereof. The hub will launch the game from there. This is the recommended way of launching the games.
