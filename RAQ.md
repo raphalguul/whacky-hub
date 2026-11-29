@@ -14,7 +14,7 @@ If you want to host games on a Cloudflare domain, you will need an account and a
 
 ## What is Build Launch Mode?
 
-If you have downloaded a release build of a WhackySuite game, you can point WhackyHub to the executable file thereof. The hub will launch the game from there. This is the recommended way of launching the games.
+If you have downloaded and installed a release build of a WhackySuite game, you can point WhackyHub to the executable file thereof. The hub will launch the game from there. This is the recommended way of launching the games.
 
 ## What is Code Launch Mode?
 
