@@ -1629,6 +1629,7 @@ ipcMain.handle('show-open-dialog', (event, options) => {
 // Auto-update
 let updateCheckInProgress = false;
 let updateDownloadInProgress = false;
+let updateIsAvailable = false;
 
 function configureAutoUpdater() {
   autoUpdater.autoDownload = false;
@@ -1653,16 +1654,56 @@ function configureAutoUpdater() {
   });
 }
 
+function decodeReleaseNoteEntities(text) {
+  return text
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&apos;|&#0?39;/gi, "'")
+    .replace(/&#x([0-9a-f]+);/gi, (_, hex) => {
+      const code = parseInt(hex, 16);
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+    })
+    .replace(/&#(\d+);/g, (_, decimal) => {
+      const code = Number(decimal);
+      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : '';
+    })
+    .replace(/&amp;/gi, '&');
+}
+
+function releaseNoteToPlainText(value) {
+  if (typeof value !== 'string' || !value) return '';
+
+  // GitHub's release feed supplies HTML (e.g. <p>, <br>, <li>). Strip tags
+  // before decoding entities so any literal angle brackets in the text survive.
+  const withoutTags = value
+    .replace(/<\s*br\s*\/?\s*>/gi, '\n')
+    .replace(/<\/(?:p|div|h[1-6]|li|ul|ol|blockquote|tr|table)>/gi, '\n')
+    .replace(/<[^>]*>/g, '');
+
+  return decodeReleaseNoteEntities(withoutTags)
+    .replace(/[ \t]+/g, ' ')
+    .replace(/ *\n */g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 function releaseNotesText(info) {
   const notes = info && info.releaseNotes;
   if (Array.isArray(notes)) {
-    return notes.map((item) => (item && item.note) || '').filter(Boolean).join('\n');
+    return notes
+      .map((item) => releaseNoteToPlainText(item && item.note))
+      .filter(Boolean)
+      .join('\n');
   }
-  return typeof notes === 'string' ? notes : '';
+  return releaseNoteToPlainText(notes);
 }
 
 async function downloadUpdate(info) {
-  if (updateDownloadInProgress) return;
+  // Only download after a check that actually found a newer version. Otherwise
+  // electron-updater has no cached update info and throws "Please check update first".
+  if (!updateIsAvailable || updateDownloadInProgress) return;
   updateDownloadInProgress = true;
   try {
     await autoUpdater.downloadUpdate();
@@ -1724,6 +1765,7 @@ async function runUpdateCheck(options = {}) {
   }
 
   updateCheckInProgress = true;
+  updateIsAvailable = false;
   const prefs = readUpdateSettings();
   prefs.lastCheckAt = new Date().toISOString();
   writeUpdateSettings(prefs);
@@ -1731,7 +1773,11 @@ async function runUpdateCheck(options = {}) {
   try {
     const result = await autoUpdater.checkForUpdates();
     const info = result && result.updateInfo;
-    if (!info || !info.version) return { ok: true, available: false };
+
+    // checkForUpdates() returns updateInfo even when the installed version is
+    // already current. Only isUpdateAvailable means there is a newer release.
+    updateIsAvailable = !!(result && result.isUpdateAvailable) && !!info && !!info.version;
+    if (!updateIsAvailable) return { ok: true, available: false };
 
     if (!manual && prefs.skippedVersion === info.version) {
       return { ok: true, available: true, version: info.version, skipped: true };

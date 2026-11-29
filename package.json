@@ -1,7 +1,7 @@
 {
   "name": "whacky-hub",
   "productName": "Whacky Hub",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "description": "Whacky Hub - Unified launcher for Whacky games",
   "main": "main.js",
   "scripts": {
