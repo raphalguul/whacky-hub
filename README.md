@@ -1,6 +1,6 @@
 # WhackyHub
 
-WhackyHub is a Windows launcher for hosting a few local multiplayer games online. It starts the game on your machine, opens a Cloudflare Tunnel, and gives friends a link to join through your public hub page.
+WhackyHub is a launcher for hosting a few local multiplayer games online. It starts the game on your machine, opens a Cloudflare Tunnel, and gives friends a link to join through your public hub page.
 
 Only the **host** needs WhackyHub. Players just open the hub link.
 
@@ -63,11 +63,13 @@ WhackyHub checks GitHub Releases on startup. You can install an update, skip tha
 
 ## Credits
 
-Thanks go to Abyss, Dib, Duke, Kimbo, Lazytown, Lox and many more who have helped me test this software in real-life scenarios. If you want to play WhackySuite games and maybe even want a sneek peek at new versions, join us on the [SJB discord](https://discord.com/channels/@me/1441607512024420556/1530236730920407070).
+Thanks go to Abyss, Dib, Duke, Kimbo, Lazytown, Lox and many more who have helped me test this software in real-life scenarios. If you want to play WhackySuite games and maybe even want a sneak peek at new versions, join us on the [SJB discord](https://discord.com/channels/@me/1441607512024420556/1530236730920407070).
 
 ## AI Disclaimer
 
 This project is largely based on clanker code. I am not an experienced programmer, just a guy who wanted this kind of software and got AI to make it. Apart from the code, there may also be some AI visuals included. These are intended as placeholders until I get around to draw something for real. If you object to the use of clanker assistance I suggest you do not download this software.
+
+The use of AI is also the main reason why the Whacky project is free for anyone to use as long as that use it not being monetized (see below).
 
 ## License
 
