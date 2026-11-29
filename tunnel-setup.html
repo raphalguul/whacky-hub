@@ -138,14 +138,16 @@ const steps = [
   {
     id: 'cf-names',
     title: 'Domain & names',
-    desc: 'The tunnel hostname points at the active game on this machine. The hub hostname is where the public Worker serves the join page.',
+    desc: 'The tunnel hostname points at the active game on this machine. The hub hostname is where the public Worker serves the join page. All five fields are required; confirm to mark this step done.',
     inputs: [
       { label: 'Domain', placeholder: 'example.com', id: 'domain-input' },
       { label: 'Tunnel name', placeholder: 'whacky-hub', id: 'tunnel-name' },
       { label: 'Tunnel hostname', placeholder: 'tunnel.example.com', id: 'tunnel-hostname' },
       { label: 'Hub hostname', placeholder: 'example.com', id: 'hub-hostname-input' },
       { label: 'Worker name', placeholder: 'whacky-hub', id: 'worker-name-input' }
-    ]
+    ],
+    manual: true,
+    extra: '<button class="btn-primary" id="confirm-names-btn" onclick="confirmNames()" disabled style="margin-top:10px">Confirm names</button>'
   },
   {
     id: 'cf-create',
@@ -576,6 +578,31 @@ function readNames() {
   return { domain, name, hostname, hubHostname, workerName };
 }
 
+function validateNames() {
+  const names = readNames();
+  const required = ['domain', 'name', 'hostname', 'hubHostname', 'workerName'];
+  if (required.some(key => !names[key])) {
+    return { ok: false, names, error: 'Fill in all five fields before confirming.' };
+  }
+  if (!/^(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,}$/.test(names.domain)) {
+    return { ok: false, names, error: 'Enter a valid domain, e.g. example.com.' };
+  }
+  const isDomainOrSubdomain = (host) => host === names.domain || host.endsWith('.' + names.domain);
+  if (!isDomainOrSubdomain(names.hostname)) {
+    return { ok: false, names, error: 'Tunnel hostname must be the domain or a subdomain of it.' };
+  }
+  if (!isDomainOrSubdomain(names.hubHostname)) {
+    return { ok: false, names, error: 'Hub hostname must be the domain or a subdomain of it.' };
+  }
+  if (names.hostname === names.hubHostname) {
+    return { ok: false, names, error: 'Tunnel hostname and hub hostname must be different.' };
+  }
+  if (!/^[a-z0-9][a-z0-9-]{0,61}[a-z0-9]$/.test(names.workerName)) {
+    return { ok: false, names, error: 'Worker name may contain lowercase letters, numbers and hyphens.' };
+  }
+  return { ok: true, names };
+}
+
 function parseTunnelList(stdout) {
   const text = String(stdout || '').trim();
   if (!text) return [];
@@ -711,9 +738,51 @@ function checkInputStep(i) {
     verifyBtn.disabled = !allFilled;
     return;
   }
+  if (s.manual) {
+    const confirmBtn = document.getElementById('confirm-names-btn');
+    if (confirmBtn) confirmBtn.disabled = !allFilled;
+    const el = document.getElementById('step-' + i);
+    if (el && el.classList.contains('completed')) setStepState(i, null);
+    return;
+  }
   if (!allFilled) return;
   setStepState(i, 'completed');
   advanceTo(i + 1);
+}
+
+async function confirmNames() {
+  const check = validateNames();
+  const outputEl = document.getElementById('output-2');
+  outputEl.classList.add('visible');
+  outputEl.classList.remove('ok', 'err');
+
+  if (!check.ok) {
+    setStepState(2, 'failed');
+    outputEl.classList.add('err');
+    outputEl.textContent = check.error;
+    return;
+  }
+
+  setStepState(2, 'running');
+  outputEl.textContent = 'Saving names...';
+  try {
+    const saved = await api.saveCloudflareConfig({
+      Domain: check.names.domain,
+      TunnelName: check.names.name,
+      TunnelHostname: check.names.hostname,
+      HubHostname: check.names.hubHostname,
+      WorkerName: check.names.workerName,
+    });
+    if (!saved.ok) throw new Error(saved.error || 'Could not save names');
+    outputEl.textContent = 'Names saved to ' + saved.path;
+    outputEl.classList.add('ok');
+    setStepState(2, 'completed');
+    advanceToNextIncomplete(3);
+  } catch (e) {
+    setStepState(2, 'failed');
+    outputEl.classList.add('err');
+    outputEl.textContent = e.message || String(e);
+  }
 }
 
 async function verifyInputStep(i) {
@@ -755,12 +824,12 @@ async function deleteTunnel() {
 }
 
 async function prefill() {
-  const domain = ctx.config.Domain || 'example.com';
+  const domain = ctx.config.Domain || '';
   document.getElementById('domain-input').value = domain;
-  document.getElementById('tunnel-name').value = ctx.config.TunnelName || 'whacky-hub';
-  document.getElementById('tunnel-hostname').value = ctx.config.TunnelHostname || ('tunnel.' + domain);
+  document.getElementById('tunnel-name').value = ctx.config.TunnelName || '';
+  document.getElementById('tunnel-hostname').value = ctx.config.TunnelHostname || (domain ? 'tunnel.' + domain : '');
   document.getElementById('hub-hostname-input').value = ctx.config.HubHostname || domain;
-  document.getElementById('worker-name-input').value = ctx.config.WorkerName || 'whacky-hub';
+  document.getElementById('worker-name-input').value = ctx.config.WorkerName || '';
   document.getElementById('account-id').value = ctx.config.AccountId || '';
   document.getElementById('api-token').value = ctx.config.ApiToken || '';
   state.d1Id = ctx.config.D1DatabaseId || null;
@@ -840,8 +909,7 @@ async function boot() {
     el.textContent = 'Already logged in.\n  Certificate: ' + ctx.certPath;
   }
 
-  const namesFilled = ['domain-input', 'tunnel-name', 'tunnel-hostname', 'hub-hostname-input', 'worker-name-input'].every(id => val(id).length > 0);
-  if (namesFilled) setStepState(2, 'completed');
+  checkInputStep(2);
   checkInputStep(4);
   await hydrateExistingTunnel();
 

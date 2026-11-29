@@ -28,6 +28,13 @@ const GAME_ID_MAP = {
   'tube': { name: 'Whacky Tube', dir: 'WhackyTube', exeName: 'WhackyTube.exe', buildArgs: [], port: 3000, hostPort: 3001 },
   'wilty': { name: 'Would I Lie To You?', dir: 'WILTY', exeName: 'WILTY.exe', buildArgs: ['--local'], port: 3000, hostPort: 3001 },
 };
+const GAME_DETECTION_ALIASES = Object.fromEntries(
+  Object.keys(GAME_ID_MAP).map((id) => [id, [
+    GAME_ID_MAP[id].name,
+    GAME_ID_MAP[id].dir,
+    ...(GAME_ICON_ALIASES[id] || []),
+  ]])
+);
 
 let mainWindow = null;
 let tunnelDaemon = null;
@@ -35,7 +42,6 @@ let tunnelSetupWindow = null;
 let pendingTunnelSetup = null;
 let gameProcesses = {};
 let gameSettings = {};
-let gamesRoot = '';
 let startupComplete = false;
 
 function configDir() {
@@ -110,11 +116,6 @@ function writeUpdateSettings(settings) {
   } catch (e) {
     return { ok: false, error: e.message };
   }
-}
-
-function defaultGamesRoot() {
-  if (app.isPackaged) return path.dirname(app.getPath('exe'));
-  return path.dirname(__dirname);
 }
 
 function resolveDaemonPath() {
@@ -517,23 +518,123 @@ async function deployWorker(options = {}) {
   };
 }
 
-// Auto-detect game paths beneath the configured games root
-function autoDetectGamePaths() {
-  const detected = {};
-  if (!gamesRoot) return detected;
+function normalizeName(value) {
+  return String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+}
 
-  Object.keys(GAME_ID_MAP).forEach((key) => {
-    const candidatePath = path.join(gamesRoot, GAME_ID_MAP[key].dir);
-    if (fs.existsSync(candidatePath)) detected[key] = candidatePath;
+function matchesGameName(displayName, aliases) {
+  const normalized = normalizeName(displayName);
+  if (!normalized) return false;
+  return aliases.some((alias) => {
+    const candidate = normalizeName(alias);
+    if (!candidate) return false;
+    return candidate.length >= 6 ? normalized.startsWith(candidate) : normalized === candidate;
+  });
+}
+
+function directoryFromCommand(value) {
+  const text = String(value || '').trim();
+  if (!text) return '';
+  const quoted = text.match(/^"([^"]+)"/);
+  const raw = quoted ? quoted[1] : text.split(/\s+\//)[0].trim();
+  if (!raw) return '';
+  try {
+    return fs.statSync(raw).isDirectory() ? raw : path.dirname(raw);
+  } catch {
+    return path.extname(raw) ? path.dirname(raw) : raw;
+  }
+}
+
+function directoryFromIcon(value) {
+  const trimmed = String(value || '').trim().replace(/,.*$/, '').replace(/^"|"$/g, '');
+  if (!trimmed) return '';
+  try {
+    return fs.statSync(trimmed).isDirectory() ? trimmed : path.dirname(trimmed);
+  } catch {
+    return path.extname(trimmed) ? path.dirname(trimmed) : trimmed;
+  }
+}
+
+// Read Windows' installed-programs registry keys in one pass.
+async function installedApps() {
+  if (process.platform !== 'win32') return [];
+  const script = String.raw`$paths = @(
+  'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
+  'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*',
+  'HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*'
+);
+$apps = foreach ($p in $paths) { Get-ItemProperty -Path $p -ErrorAction SilentlyContinue | Select-Object DisplayName, InstallLocation, DisplayIcon, UninstallString, QuietUninstallString };
+$apps | ConvertTo-Json -Compress -Depth 3`;
+  const result = await runProcess('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], { timeout: 20000 });
+  if (!result.ok) {
+    console.log('[DETECT] Could not query installed apps:', (result.stderr || '').trim());
+    return [];
+  }
+  const stdout = (result.stdout || '').trim();
+  if (!stdout) return [];
+  try {
+    const parsed = JSON.parse(stdout);
+    return Array.isArray(parsed) ? parsed : [parsed];
+  } catch (e) {
+    console.log('[DETECT] Could not parse installed apps:', e.message);
+    return [];
+  }
+}
+
+function findInstalledGameExe(gameId, apps) {
+  const gameInfo = GAME_ID_MAP[gameId];
+  if (!gameInfo) return null;
+  const aliases = GAME_DETECTION_ALIASES[gameId] || [];
+  const dirs = [];
+  apps.forEach((app) => {
+    if (!app || !matchesGameName(app.DisplayName, aliases)) return;
+    dirs.push(
+      app.InstallLocation,
+      directoryFromIcon(app.DisplayIcon),
+      directoryFromCommand(app.UninstallString),
+      directoryFromCommand(app.QuietUninstallString)
+    );
   });
 
+  for (const dir of dirs) {
+    if (!dir || !fs.existsSync(dir)) continue;
+    const direct = path.join(dir, gameInfo.exeName);
+    if (fs.existsSync(direct)) return direct;
+    let entries;
+    try { entries = fs.readdirSync(dir, { withFileTypes: true }); } catch { continue; }
+    for (const entry of entries) {
+      if (!entry.isDirectory()) continue;
+      const nested = path.join(dir, entry.name, gameInfo.exeName);
+      if (fs.existsSync(nested)) return nested;
+    }
+  }
+  return null;
+}
+
+async function detectInstalledGames(gameIds) {
+  const apps = await installedApps();
+  const detected = {};
+  const ids = Array.isArray(gameIds) && gameIds.length ? gameIds : Object.keys(GAME_ID_MAP);
+  ids.forEach((id) => {
+    const exe = findInstalledGameExe(id, apps);
+    if (exe) detected[id] = exe;
+  });
   return detected;
+}
+
+function applyDetectedExe(gameId, exe) {
+  if (!exe) return false;
+  const entry = gameSettings[gameId];
+  if (!entry) return false;
+  entry.exePath = exe;
+  if (!entry.modeExplicit) entry.mode = 'build';
+  return true;
 }
 
 function defaultGameSettings() {
   const settings = {};
   Object.keys(GAME_ID_MAP).forEach((id) => {
-    settings[id] = { mode: 'code', codePath: '', exePath: '' };
+    settings[id] = { mode: 'build', modeExplicit: false, codePath: '', exePath: '' };
   });
   return settings;
 }
@@ -545,7 +646,8 @@ function normalizeGameSettings(raw) {
     const entry = raw[id];
     if (!entry || typeof entry !== 'object') return;
     result[id] = {
-      mode: entry.mode === 'build' ? 'build' : 'code',
+      mode: entry.mode === 'code' ? 'code' : 'build',
+      modeExplicit: entry.modeExplicit === true,
       codePath: typeof entry.codePath === 'string' ? entry.codePath : '',
       exePath: typeof entry.exePath === 'string' ? entry.exePath : '',
     };
@@ -553,9 +655,8 @@ function normalizeGameSettings(raw) {
   return result;
 }
 
-// Load config (game settings + games root) from the user data directory
+// Load game settings from the user data directory.
 function loadConfig() {
-  gamesRoot = defaultGamesRoot();
   let saved = null;
 
   try {
@@ -568,11 +669,6 @@ function loadConfig() {
     console.log('[LAUNCHER] Could not load game settings:', e.message);
   }
 
-  if (saved && typeof saved.gamesRoot === 'string' && saved.gamesRoot) {
-    gamesRoot = saved.gamesRoot;
-  }
-
-  const detected = autoDetectGamePaths();
   gameSettings = normalizeGameSettings(saved && saved.games);
   const legacyPaths = (saved && saved.paths) || {};
 
@@ -580,19 +676,16 @@ function loadConfig() {
     const entry = gameSettings[id];
     const legacyPath = legacyPaths[id];
     if (legacyPath && !entry.codePath) entry.codePath = legacyPath;
-    if (!entry.codePath && detected[id]) entry.codePath = detected[id];
 
     if (!entry.exePath && entry.codePath) {
-      const exe = findBuiltExe(entry.codePath, GAME_ID_MAP[id]);
-      if (exe) entry.exePath = exe;
-    }
-    if (!entry.exePath && detected[id]) {
-      const exe = findBuiltExe(detected[id], GAME_ID_MAP[id]);
-      if (exe) entry.exePath = exe;
+      applyDetectedExe(id, findBuiltExe(entry.codePath, GAME_ID_MAP[id]));
     }
 
-    const explicitlyConfigured = !!(saved && saved.games && saved.games[id] && saved.games[id].mode);
-    if (!explicitlyConfigured) entry.mode = entry.exePath ? 'build' : 'code';
+    if (!entry.modeExplicit) {
+      if (entry.exePath) entry.mode = 'build';
+      else if (entry.codePath) entry.mode = 'code';
+      else entry.mode = 'build';
+    }
   });
 
   // Persist the new schema (including any migration from the old paths map).
@@ -603,7 +696,7 @@ function loadConfig() {
 function saveConfig() {
   try {
     fs.mkdirSync(configDir(), { recursive: true });
-    fs.writeFileSync(configFilePath(), JSON.stringify({ gamesRoot, games: gameSettings }, null, 2));
+    fs.writeFileSync(configFilePath(), JSON.stringify({ games: gameSettings }, null, 2));
   } catch (e) {
     console.log('[LAUNCHER] Could not save game settings:', e.message);
   }
@@ -952,7 +1045,7 @@ function waitForGameActive(gameId, child, timeoutMs = 90000) {
 function validateGameSettings(gameId) {
   const gameInfo = GAME_ID_MAP[gameId];
   if (!gameInfo) return { ready: false, reason: 'Unknown game' };
-  const settings = gameSettings[gameId] || { mode: 'code', codePath: '', exePath: '' };
+  const settings = gameSettings[gameId] || { mode: 'build', codePath: '', exePath: '' };
 
   if (settings.mode === 'build') {
     if (!settings.exePath) return { ready: false, reason: 'No build .exe path configured (use the ⚙ button on the tile)' };
@@ -1097,9 +1190,10 @@ ipcMain.handle('set-game-setting', (event, gameId, settings) => {
   if (!GAME_ID_MAP[gameId] || !settings || typeof settings !== 'object') {
     return { ok: false, error: 'Invalid game settings' };
   }
-  const current = gameSettings[gameId] || { mode: 'code', codePath: '', exePath: '' };
+  const current = gameSettings[gameId] || { mode: 'build', modeExplicit: false, codePath: '', exePath: '' };
   gameSettings[gameId] = {
-    mode: settings.mode === 'build' ? 'build' : 'code',
+    mode: settings.mode === 'code' ? 'code' : 'build',
+    modeExplicit: true,
     codePath: typeof settings.codePath === 'string' ? settings.codePath.trim() : (current.codePath || ''),
     exePath: typeof settings.exePath === 'string' ? settings.exePath.trim() : (current.exePath || ''),
   };
@@ -1107,41 +1201,24 @@ ipcMain.handle('set-game-setting', (event, gameId, settings) => {
   return { ok: true, settings: gameSettings[gameId] };
 });
 
-ipcMain.handle('get-games-root', () => {
-  return gamesRoot;
-});
-
-ipcMain.handle('set-games-root', (event, root) => {
-  gamesRoot = typeof root === 'string' ? root.trim() : '';
+ipcMain.handle('auto-detect-game-paths', async () => {
+  const detected = await detectInstalledGames();
+  Object.keys(detected).forEach((id) => applyDetectedExe(id, detected[id]));
   saveConfig();
-  return { gamesRoot, detected: autoDetectGamePaths() };
+  return { settings: gameSettings, detected };
 });
 
-ipcMain.handle('auto-detect-game-paths', () => {
-  const detected = autoDetectGamePaths();
-  Object.keys(detected).forEach((id) => {
-    const entry = gameSettings[id];
-    entry.codePath = detected[id];
-    const exe = findBuiltExe(detected[id], GAME_ID_MAP[id]);
-    if (exe) entry.exePath = exe;
-  });
-  saveConfig();
-  return gameSettings;
-});
-
-ipcMain.handle('auto-detect-game-setting', (event, gameId) => {
+ipcMain.handle('auto-detect-game-setting', async (event, gameId) => {
   const gameInfo = GAME_ID_MAP[gameId];
   if (!gameInfo) return { ok: false, error: 'Unknown game' };
-  const candidate = gamesRoot ? path.join(gamesRoot, gameInfo.dir) : '';
-  if (!candidate || !fs.existsSync(candidate)) {
-    return { ok: false, error: `No game folder found${candidate ? ` at ${candidate}` : ' (games root is empty)'}` };
+  const detected = await detectInstalledGames([gameId]);
+  const exe = detected[gameId];
+  if (!exe) {
+    return { ok: false, error: `No installed ${gameInfo.name} build was found in Windows installed programs.` };
   }
-  const entry = gameSettings[gameId];
-  entry.codePath = candidate;
-  const exe = findBuiltExe(candidate, gameInfo);
-  if (exe) entry.exePath = exe;
+  applyDetectedExe(gameId, exe);
   saveConfig();
-  return { ok: true, settings: entry };
+  return { ok: true, settings: gameSettings[gameId], exePath: exe };
 });
 
 ipcMain.handle('get-game-icons', () => {

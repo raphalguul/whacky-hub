@@ -7,8 +7,6 @@ contextBridge.exposeInMainWorld('whackyHub', {
   setGameSetting: (gameId, settings) => ipcRenderer.invoke('set-game-setting', gameId, settings),
   autoDetectGamePaths: () => ipcRenderer.invoke('auto-detect-game-paths'),
   autoDetectGameSetting: (gameId) => ipcRenderer.invoke('auto-detect-game-setting', gameId),
-  getGamesRoot: () => ipcRenderer.invoke('get-games-root'),
-  setGamesRoot: (root) => ipcRenderer.invoke('set-games-root', root),
 
   // Game icons
   getGameIcons: () => ipcRenderer.invoke('get-game-icons'),

@@ -590,19 +590,12 @@
         <div class="modal-body">
           <div class="settings">
             <div class="settings-section">
-              <h3>Games Root</h3>
-              <div class="path-field">
-                <label class="path-label" for="games-root">Folder containing the Whacky game folders</label>
-                <div class="path-input-group">
-                  <input type="text" id="games-root" placeholder="Folder containing the Whacky game folders">
-                  <button class="btn-select" id="btn-select-games-root">Browse</button>
-                </div>
-              </div>
-              <p class="config-status" style="margin-top: 8px;">Per-game code and .exe paths are set from the ⚙ button on each tile.</p>
+              <h3>Installed Games</h3>
+              <p id="detect-status" class="config-status">Auto-detect looks for installed WhackySuite games in Windows.</p>
               <div style="display: flex; gap: 10px; margin-top: 15px;">
-                <button id="btn-auto-detect" class="btn-auto-detect">Auto-Detect Games</button>
-                <button id="btn-save-paths" class="btn-save">Save Root</button>
+                <button id="btn-auto-detect" class="btn-auto-detect">Auto-Detect Installed Games</button>
               </div>
+              <p class="config-status" style="margin-top: 8px;">For source code, set the code folder with each game's ⚙ button.</p>
             </div>
             <div class="settings-section">
               <h3>Host Configuration</h3>
@@ -638,8 +631,8 @@
             <div class="settings-section">
               <h3>Launch Mode</h3>
               <div class="mode-toggle">
-                <label><input type="radio" name="game-mode" value="code" checked> Code (npm run electron:dev)</label>
-                <label><input type="radio" name="game-mode" value="build"> Build (.exe)</label>
+                <label><input type="radio" name="game-mode" value="code"> Code (npm run electron:dev)</label>
+                <label><input type="radio" name="game-mode" value="build" checked> Build (.exe)</label>
               </div>
             </div>
             <div class="settings-section">
@@ -753,19 +746,15 @@
 
     function updateModeBadge(gameId) {
       const badge = document.getElementById(`mode-badge-${gameId}`);
-      if (badge) badge.textContent = gameSettings[gameId]?.mode === 'build' ? 'Build' : 'Code';
+      if (badge) badge.textContent = gameSettings[gameId]?.mode === 'code' ? 'Code' : 'Build';
     }
 
-    // Load per-game settings and the games root
+    // Load per-game settings
     async function loadGameSettings() {
       try {
-        const [settings, root] = await Promise.all([
-          window.whackyHub.getGameSettings(),
-          window.whackyHub.getGamesRoot(),
-        ]);
-        document.getElementById('games-root').value = root || '';
+        const settings = await window.whackyHub.getGameSettings();
         games.forEach(game => {
-          gameSettings[game] = settings[game] || { mode: 'code', codePath: '', exePath: '' };
+          gameSettings[game] = settings[game] || { mode: 'build', codePath: '', exePath: '' };
           updateModeBadge(game);
         });
       } catch (e) {
@@ -814,37 +803,38 @@
       }
     }
 
-    // Auto-detect all games from the games root (keeps each game's chosen mode)
+    // Auto-detect installed WhackySuite games from Windows installed programs
     async function autoDetectPaths() {
+      const statusEl = document.getElementById('detect-status');
       try {
-        const root = document.getElementById('games-root').value.trim();
-        await window.whackyHub.setGamesRoot(root);
-        const settings = await window.whackyHub.autoDetectGamePaths();
+        statusEl.textContent = 'Searching Windows installed programs...';
+        const result = await window.whackyHub.autoDetectGamePaths();
+        const settings = result.settings || result;
+        const detected = result.detected || {};
         games.forEach(game => {
           gameSettings[game] = settings[game] || gameSettings[game];
           updateModeBadge(game);
         });
+        const found = Object.keys(detected);
+        statusEl.textContent = found.length
+          ? `Found: ${found.map(id => gameNames[id]).join(', ')}.`
+          : 'No installed games were found. Set paths manually with each game’s ⚙ button.';
         await refreshTunnelStatus();
       } catch (e) {
         console.error('Error auto-detecting games:', e);
+        statusEl.textContent = 'Auto-detection failed: ' + e.message;
       }
-    }
-
-    // Save only the games root; each game's paths are saved by its own gear.
-    async function savePaths() {
-      const root = document.getElementById('games-root').value.trim();
-      await window.whackyHub.setGamesRoot(root);
     }
 
     // Per-game settings modal
     const gameSettingsModal = document.getElementById('game-settings-modal');
 
     function fillGameSettingsForm(gameId) {
-      const settings = gameSettings[gameId] || { mode: 'code', codePath: '', exePath: '' };
+      const settings = gameSettings[gameId] || { mode: 'build', codePath: '', exePath: '' };
       document.getElementById('game-settings-title').textContent = `${gameNames[gameId]} Settings`;
       document.getElementById('game-code-path').value = settings.codePath || '';
       document.getElementById('game-exe-path').value = settings.exePath || '';
-      const mode = settings.mode === 'build' ? 'build' : 'code';
+      const mode = settings.mode === 'code' ? 'code' : 'build';
       const radio = document.querySelector(`input[name="game-mode"][value="${mode}"]`);
       if (radio) radio.checked = true;
       document.getElementById('game-settings-error').textContent = '';
@@ -868,7 +858,7 @@
       const gameId = currentSettingsGame;
       const modeInput = document.querySelector('input[name="game-mode"]:checked');
       const payload = {
-        mode: modeInput ? modeInput.value : 'code',
+        mode: modeInput ? modeInput.value : 'build',
         codePath: document.getElementById('game-code-path').value.trim(),
         exePath: document.getElementById('game-exe-path').value.trim(),
       };
@@ -1064,13 +1054,6 @@
     });
 
     document.getElementById('btn-auto-detect').addEventListener('click', autoDetectPaths);
-    document.getElementById('btn-save-paths').addEventListener('click', savePaths);
-    document.getElementById('btn-select-games-root').addEventListener('click', async () => {
-      const result = await window.whackyHub.showOpenDialog({ properties: ['openDirectory'] });
-      if (!result.canceled && result.filePaths.length > 0) {
-        document.getElementById('games-root').value = result.filePaths[0];
-      }
-    });
     document.getElementById('refresh-tunnel-btn').addEventListener('click', refreshTunnelStatus);
     document.getElementById('btn-setup-tunnel').addEventListener('click', () => {
       window.whackyHub.openTunnelSetup();

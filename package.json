@@ -1,7 +1,7 @@
 {
   "name": "whacky-hub",
   "productName": "Whacky Hub",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Whacky Hub - Unified launcher for Whacky games",
   "main": "main.js",
   "scripts": {
@@ -95,7 +95,8 @@
     },
     "nsis": {
       "oneClick": false,
-      "perMachine": false,
+      "perMachine": true,
+      "include": "installer.nsh",
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true,
