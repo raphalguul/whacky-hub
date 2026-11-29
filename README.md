@@ -1,12 +1,12 @@
 # WhackyHub
 
-WhackyHub is a launcher for hosting a few local multiplayer games online. It starts the game on your machine, opens a Cloudflare Tunnel, and gives friends a link to join through your public hub page.
+WhackyHub is a launcher for hosting party games and apps online. It starts the app on your machine and opens a Cloudflare Tunnel so that users can join through your public hub page.
 
 Only the **host** needs WhackyHub. Players just open the hub link.
 
 **[❓ RAQ](RAQ.md)** • **[🐛 Report a Bug](../../issues)**
 
-## Supported games
+## Supported apps
 
 - WhackyDub
 - Whackypedia
@@ -20,11 +20,12 @@ If the game has been released on github, I will link the repo here. You can pick
 
 1. Download `Whacky-Hub-Setup-<version>.exe` from the Releases page.
 2. Run the installer and pick your install folder. Desktop/Start Menu shortcuts are automatically created.
-3. On first launch, open **Settings → Auto-Detect Installed Games** to find your installed WhackySuite games, then choose **Set Up Tunnel** and follow the assistant.
+3. On first launch, WhackyHub might prompt you to set up Cloudflare. If not, you can choose **Settings → Set Up Tunnel** and follow the assistant.
+4. Once set up, go to **Settings → Auto-Detect Installed Games** to find your installed WhackySuite apps
 
 The installer is not code-signed, so Windows SmartScreen may warn on first run.
 
-## First-time setup
+## First-time Cloudflare setup
 
 You need a Cloudflare account with a domain added to Cloudflare. The setup assistant will:
 
@@ -53,7 +54,7 @@ The tunnel hostname and hub hostname must be different. The tunnel serves the ac
 - Choose a game and click **Start**.
 - Games are launched from the installed build by default. If you run from source code, set the code folder under that game’s **Settings** button.
 - Share the hub hostname with players. The hub switches them to whichever game is active.
-- Click **Stop** when finished, or **Shutdown** (top right) to stop all games and the tunnel, free the hub ports, and quit Whacky Hub. If another program is still holding a port, you can choose to quit anyway or keep the hub open.
+- Click **Stop** when finished, or **Shutdown** (top right) to stop all games and the tunnel, free the hub ports, and quit WhackyHub.
 
 Game paths and Cloudflare credentials stay in `%APPDATA%\Whacky Hub`, not in the install folder.
 
@@ -67,7 +68,7 @@ Thanks go to Abyss, Dib, Duke, Kimbo, Lazytown, Lox and many more who have helpe
 
 ## AI Disclaimer
 
-This project is largely based on clanker code. I am not an experienced programmer, just a guy who wanted this kind of software and got AI to make it. Apart from the code, there may also be some AI visuals included. These are intended as placeholders until I get around to draw something for real. If you object to the use of clanker assistance I suggest you do not download this software.
+This project is largely based on clanker code. I am not an experienced programmer, just a guy who wanted this kind of software and got AI to make it. Apart from the code, there may also be some AI visuals included. These are intended as placeholders until I get around to drawing something by hand. If you object to the use of clanker assistance I suggest you do not download this software.
 
 The use of AI is also the main reason why the Whacky project is free for anyone to use as long as that use it not being monetized (see below).
 
