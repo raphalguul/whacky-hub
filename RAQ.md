@@ -10,7 +10,7 @@ No. You can launch WhackySuite games standalone just fine. However, if you don't
 
 ## Do I need a Cloudflare account to use this app?
 
-If you want to host games on a Cloudflare domain, you will need an account and a domain. The app can help you set it up so that your local server can tunnel to that domain. The app does not provide an account nor a domain.
+If you want to host games on a Cloudflare domain, you will need an account and a domain. The app can help you set it up so that your local server can tunnel to that domain. The app does not provide an account nor a domain. You could theoretically use the hub without a Cloudflare account. But it would just be a local launcher. You would still have to set up a tunnel separately.
 
 ## Where can I try WhackySuite games?
 
