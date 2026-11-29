@@ -4,6 +4,8 @@ WhackyHub is a Windows launcher for hosting a few local multiplayer games online
 
 Only the **host** needs WhackyHub. Players just open the hub link.
 
+**[❓ RAQ](RAQ.md)** • **[🐛 Report a Bug](../../issues)**
+
 ## Supported games
 
 - WhackyDub
