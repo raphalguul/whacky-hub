@@ -14,7 +14,7 @@ Only the **host** needs WhackyHub. Players just open the hub link.
 - WhackyTube
 - Would I Lie To You?
 
-If the game has been released on github, I will link the repo here. You can pick and choose which games to install, the hub works either way.
+If the application has been released on github, I will link the repo here. You can pick and choose which games to install, the hub works either way.
 
 ## Install
 
